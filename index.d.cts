@@ -4960,11 +4960,17 @@ export interface ZipDirectoryEntryExportOptions
     entry: EntryMetaData
   ): Promise<void> | void;
   /**
+   * The comment of every entry of the exported zip file, see {@link ZipWriterAddDataOptions#comment}.
+   *
+   * @remarks
+   * The comment of the zip file itself is {@link ZipDirectoryEntryExportOptions#globalComment}.
+   */
+  comment?: string;
+  /**
    * The global comment of the zip file, see {@link ZipWriter#close}.
    *
    * @remarks
-   * The {@link ZipWriterAddDataOptions#comment} option is the comment of an entry: setting it here
-   * comments every entry of the exported zip file instead of the zip file itself.
+   * The comment of each entry is {@link ZipDirectoryEntryExportOptions#comment}.
    *
    * Ignored by {@link ZipDirectoryEntry#exportZip} when it is given a {@link ZipWriter}, since the archive is
    * then closed by the caller: pass it to {@link ZipWriter#close} instead.

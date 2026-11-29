@@ -73,6 +73,18 @@ false
 
 ***
 
+### comment?
+
+> `optional` **comment?**: `string`
+
+The comment of every entry of the exported zip file, see [ZipWriterAddDataOptions#comment](ZipWriterAddDataOptions.md#comment).
+
+#### Remarks
+
+The comment of the zip file itself is [ZipDirectoryEntryExportOptions#globalComment](#globalcomment).
+
+***
+
 ### compressionMethod?
 
 > `optional` **compressionMethod?**: `number`
@@ -316,8 +328,7 @@ The global comment of the zip file, see [ZipWriter#close](../classes/ZipWriter.m
 
 #### Remarks
 
-The [ZipWriterAddDataOptions#comment](ZipWriterAddDataOptions.md#comment) option is the comment of an entry: setting it here
-comments every entry of the exported zip file instead of the zip file itself.
+The comment of each entry is [ZipDirectoryEntryExportOptions#comment](#comment).
 
 Ignored by [ZipDirectoryEntry#exportZip](../classes/ZipDirectoryEntry.md#exportzip) when it is given a [ZipWriter](../classes/ZipWriter.md), since the archive is
 then closed by the caller: pass it to [ZipWriter#close](../classes/ZipWriter.md#close) instead.
