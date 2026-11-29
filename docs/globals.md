@@ -94,6 +94,7 @@
 
 - [Entry](type-aliases/Entry.md)
 - [~~FS~~](type-aliases/FS.md)
+- [SplitDataWriterGenerator](type-aliases/SplitDataWriterGenerator.md)
 - [URLString](type-aliases/URLString.md)
 
 ## Variables

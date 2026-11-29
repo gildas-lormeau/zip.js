@@ -1338,17 +1338,28 @@ export class SplitDataWriter implements Initializable, WritableWriter {
   /**
    * Creates the {@link SplitDataWriter} instance
    *
-   * @param writerGenerator A generator of Writer instances.
+   * @param writerGenerator The generator of the writers of the disks.
    * @param maxSize The maximum size of the data written into {@link Writer} instances (default: 4GB).
    */
-  constructor(
-    writerGenerator: AsyncGenerator<
-      Writer<unknown> | WritableWriter | WritableStream,
-      boolean
-    >,
-    maxSize?: number
-  );
+  constructor(writerGenerator: SplitDataWriterGenerator, maxSize?: number);
 }
+
+/**
+ * Represents a generator, synchronous or asynchronous, of the writers of the disks of a split zip file, see
+ * {@link SplitDataWriter}.
+ *
+ * @remarks
+ * The value it returns when it completes, if any, is the writer of the last disk.
+ */
+export type SplitDataWriterGenerator =
+  | AsyncGenerator<
+      Writer<unknown> | WritableWriter | WritableStream,
+      Writer<unknown> | WritableWriter | WritableStream | void
+    >
+  | Generator<
+      Writer<unknown> | WritableWriter | WritableStream,
+      Writer<unknown> | WritableWriter | WritableStream | void
+    >;
 
 /**
  * Represents a {@link Writer} instance used to retrieve the written data as a `Uint8Array` instance.
@@ -2873,10 +2884,7 @@ export interface FileEntry extends EntryMetaData {
       | Writer<Type>
       | WritableWriter
       | WritableStream
-      | AsyncGenerator<
-          Writer<unknown> | WritableWriter | WritableStream,
-          boolean
-        >,
+      | SplitDataWriterGenerator,
     options?: EntryGetDataCheckPasswordOptions
   ): Promise<Type>;
   /**
@@ -3059,10 +3067,7 @@ export class ZipWriter<Type> {
       | Writer<Type>
       | WritableWriter
       | WritableStream
-      | AsyncGenerator<
-          Writer<unknown> | WritableWriter | WritableStream,
-          boolean
-        >,
+      | SplitDataWriterGenerator,
     options?: ZipWriterConstructorOptions
   );
   /**
@@ -4127,7 +4132,7 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
     | Writer<WriterType>
     | WritableWriter
     | WritableStream
-    | AsyncGenerator<Writer<unknown> | WritableWriter | WritableStream>;
+    | SplitDataWriterGenerator;
   /**
    * Retrieves the text content of the entry as a `string`
    *
@@ -4185,7 +4190,7 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
       | Writer<unknown>
       | WritableWriter
       | WritableStream
-      | AsyncGenerator<Writer<unknown> | WritableWriter | WritableStream>,
+      | SplitDataWriterGenerator,
     options?: ZipFileEntryGetDataOptions
   ): Promise<Type>;
   /**
@@ -4622,7 +4627,7 @@ export class ZipDirectoryEntry extends ZipEntry {
       | Writer<unknown>
       | WritableWriter
       | WritableStream
-      | AsyncGenerator<Writer<unknown> | WritableWriter | WritableStream>
+      | SplitDataWriterGenerator
       | ZipWriter<unknown>,
     options?: ZipDirectoryEntryExportOptions
   ): Promise<unknown>;

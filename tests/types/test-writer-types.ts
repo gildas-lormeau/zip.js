@@ -9,6 +9,16 @@ const blobWriter = new BlobWriter("text/plain");
 const data64URIWriter = new Data64URIWriter("text/plain");
 const splitDataWriter = new SplitDataWriter((async function* () {
 	yield new Uint8ArrayWriter();
+})());
+
+new SplitDataWriter((function* () {
+	yield new WritableStream();
+	yield { writable: new WritableStream() };
+	return new Uint8ArrayWriter();
+})(), 1024);
+// @ts-expect-error a returned value which is not a writer is not a disk
+new SplitDataWriter((async function* () {
+	yield new Uint8ArrayWriter();
 	return true;
 })());
 

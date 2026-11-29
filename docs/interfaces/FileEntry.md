@@ -833,7 +833,7 @@ Returns the content of the entry
 
 ##### writer
 
-`WritableStream`\<`any`\> \| [`WritableWriter`](WritableWriter.md) \| `AsyncGenerator`\<`WritableStream`\<`any`\> \| [`WritableWriter`](WritableWriter.md) \| [`Writer`](../classes/Writer.md)\<`unknown`\>, `boolean`, `any`\> \| [`Writer`](../classes/Writer.md)\<`Type`\>
+`WritableStream`\<`any`\> \| [`WritableWriter`](WritableWriter.md) \| [`SplitDataWriterGenerator`](../type-aliases/SplitDataWriterGenerator.md) \| [`Writer`](../classes/Writer.md)\<`Type`\>
 
 The [Writer](../classes/Writer.md) instance used to write the content of the entry.
 

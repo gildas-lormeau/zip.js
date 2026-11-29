@@ -4374,14 +4374,14 @@ class SplitDataWriter extends Stream {
 					if (done && !value) {
 						throw new Error(ERR_ITERATOR_COMPLETED_TOO_SOON);
 					} else {
-						diskSourceWriter = value;
+						diskSourceWriter = new GenericWriter(value);
 						diskSourceWriter.size = 0;
 						if (diskSourceWriter.maxSize) {
 							writer.maxSize = diskSourceWriter.maxSize;
 						}
 						writer.availableSize = writer.maxSize;
 						await initStream(diskSourceWriter);
-						diskWritable = value.writable;
+						diskWritable = diskSourceWriter.writable;
 						diskWriter = diskWritable.getWriter();
 					}
 					await this.write(chunk);

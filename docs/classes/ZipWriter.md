@@ -44,7 +44,7 @@ Creates the ZipWriter instance
 
 ##### writer
 
-`WritableStream`\<`any`\> \| [`WritableWriter`](../interfaces/WritableWriter.md) \| `AsyncGenerator`\<`WritableStream`\<`any`\> \| [`WritableWriter`](../interfaces/WritableWriter.md) \| [`Writer`](Writer.md)\<`unknown`\>, `boolean`, `any`\> \| [`Writer`](Writer.md)\<`Type`\>
+`WritableStream`\<`any`\> \| [`WritableWriter`](../interfaces/WritableWriter.md) \| [`SplitDataWriterGenerator`](../type-aliases/SplitDataWriterGenerator.md) \| [`Writer`](Writer.md)\<`Type`\>
 
 The [Writer](Writer.md) instance where the zip content will be written.
 

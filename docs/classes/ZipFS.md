@@ -620,7 +620,7 @@ Creates a zip file via a custom [Writer](Writer.md) instance containing the entr
 
 ##### writer
 
-`WritableStream`\<`any`\> \| [`WritableWriter`](../interfaces/WritableWriter.md) \| [`Writer`](Writer.md)\<`unknown`\> \| [`ZipWriter`](ZipWriter.md)\<`unknown`\> \| `AsyncGenerator`\<`WritableStream`\<`any`\> \| [`WritableWriter`](../interfaces/WritableWriter.md) \| [`Writer`](Writer.md)\<`unknown`\>, `any`, `any`\>
+`WritableStream`\<`any`\> \| [`WritableWriter`](../interfaces/WritableWriter.md) \| [`SplitDataWriterGenerator`](../type-aliases/SplitDataWriterGenerator.md) \| [`Writer`](Writer.md)\<`unknown`\> \| [`ZipWriter`](ZipWriter.md)\<`unknown`\>
 
 The [Writer](Writer.md) instance, or the [ZipWriter](ZipWriter.md) instance to add the entries to.
 

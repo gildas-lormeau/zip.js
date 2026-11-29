@@ -17,6 +17,8 @@ async function test() {
 	await testSplitDataWriterExactFill();
 	await testSplitDataWriterEmpty();
 	await testSplitDataWriterCloseDisk();
+	await testSplitDataWriterStreamDisks();
+	await testSplitDataWriterReturnedDisk();
 	await testSplitStateNotLeakedOnWriters();
 	await testHttpReaderIgnoredRangeRequest();
 	await testHttpReaderCombinedSizeEocd();
@@ -76,6 +78,31 @@ async function testSplitDataWriterCloseDisk() {
 	const blobs = await Promise.all(writers.map(writer => writer.getData()));
 	if (writers.length != 2 || splitDataWriter.diskNumber != 1 ||
 		blobs[0].size != 10 || blobs[1].size != 20) {
+		throw new Error();
+	}
+}
+
+async function testSplitDataWriterStreamDisks() {
+	const diskLengths = [];
+	const splitDataWriter = new zip.SplitDataWriter(streamDiskGenerator(diskLengths, 2), SEGMENT_SIZE);
+	await splitDataWriter.init();
+	const writer = splitDataWriter.writable.getWriter();
+	await writer.write(new Uint8Array(SEGMENT_SIZE + 10).fill(1));
+	await writer.close();
+	if (diskLengths.length != 2 || diskLengths[0] != SEGMENT_SIZE || diskLengths[1] != 10) {
+		throw new Error();
+	}
+}
+
+async function testSplitDataWriterReturnedDisk() {
+	const writers = [];
+	const splitDataWriter = new zip.SplitDataWriter(returnedDiskGenerator(writers), SEGMENT_SIZE);
+	await splitDataWriter.init();
+	const writer = splitDataWriter.writable.getWriter();
+	await writer.write(new Uint8Array(SEGMENT_SIZE + 20).fill(1));
+	await writer.close();
+	const blobs = await Promise.all(writers.map(writer => writer.getData()));
+	if (writers.length != 2 || blobs[0].size != SEGMENT_SIZE || blobs[1].size != 20) {
 		throw new Error();
 	}
 }
@@ -313,6 +340,25 @@ async function getChunkLengths(readable) {
 		result = await reader.read();
 	}
 	return lengths;
+}
+
+function* streamDiskGenerator(diskLengths, count) {
+	for (let indexDisk = 0; indexDisk < count; indexDisk++) {
+		diskLengths.push(0);
+		yield new WritableStream({
+			write(chunk) {
+				diskLengths[indexDisk] += chunk.length;
+			}
+		});
+	}
+}
+
+async function* returnedDiskGenerator(writers) {
+	const firstWriter = new zip.BlobWriter("application/octet-stream");
+	const lastWriter = new zip.BlobWriter("application/octet-stream");
+	writers.push(firstWriter, lastWriter);
+	yield firstWriter;
+	return lastWriter;
 }
 
 function* blobWriterGenerator(writers, count) {

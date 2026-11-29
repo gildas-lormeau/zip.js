@@ -25,9 +25,9 @@ Creates the SplitDataWriter instance
 
 ##### writerGenerator
 
-`AsyncGenerator`\<`WritableStream`\<`any`\> \| [`WritableWriter`](../interfaces/WritableWriter.md) \| [`Writer`](Writer.md)\<`unknown`\>, `boolean`\>
+[`SplitDataWriterGenerator`](../type-aliases/SplitDataWriterGenerator.md)
 
-A generator of Writer instances.
+The generator of the writers of the disks.
 
 ##### maxSize?
 
