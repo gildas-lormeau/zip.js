@@ -16,6 +16,11 @@ Represents an instance used to write data into a `WritableStream` instance.
 
 The maximum size of split data when creating a [ZipWriter](../classes/ZipWriter.md) instance or when calling [FileEntry#getData](FileEntry.md#getdata) with a generator of WritableWriter instances.
 
+#### Remarks
+
+The limit applies to this disk and to the following ones until a disk sets another limit: a disk without
+`maxSize` keeps the limit of the previous disk, see [SplitDataWriter#maxSize](../classes/SplitDataWriter.md#maxsize).
+
 ***
 
 ### size?

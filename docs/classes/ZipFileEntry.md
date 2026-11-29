@@ -160,11 +160,15 @@ a `ReadableStream` instance, whose size is only known once the entry has been re
 
 ***
 
-### writer
+### ~~writer~~
 
 > **writer**: `WritableStream`\<`any`\> \| [`WritableWriter`](../interfaces/WritableWriter.md) \| [`SplitDataWriterGenerator`](../type-aliases/SplitDataWriterGenerator.md) \| [`Writer`](Writer.md)\<`WriterType`\>
 
 The [Writer](Writer.md) instance used to write the content of the entry.
+
+#### Deprecated
+
+The property is never set, its value is always `undefined`.
 
 ## Methods
 

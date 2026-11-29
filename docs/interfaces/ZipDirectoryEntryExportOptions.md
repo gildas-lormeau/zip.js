@@ -77,11 +77,13 @@ false
 
 > `optional` **comment?**: `string`
 
-The comment of every entry of the exported zip file, see [ZipWriterAddDataOptions#comment](ZipWriterAddDataOptions.md#comment).
+The comment of the exported entries, see [ZipWriterAddDataOptions#comment](ZipWriterAddDataOptions.md#comment).
 
 #### Remarks
 
-The comment of the zip file itself is [ZipDirectoryEntryExportOptions#globalComment](#globalcomment).
+It replaces the comment of the entries imported from a zip file. An entry added with a `comment` option of
+its own keeps that comment. The comment of the zip file itself is
+[ZipDirectoryEntryExportOptions#globalComment](#globalcomment).
 
 ***
 

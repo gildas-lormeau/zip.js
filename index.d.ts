@@ -1153,6 +1153,10 @@ export interface WritableWriter {
   size?: number;
   /**
    * The maximum size of split data when creating a {@link ZipWriter} instance or when calling {@link FileEntry#getData} with a generator of {@link WritableWriter} instances.
+   *
+   * @remarks
+   * The limit applies to this disk and to the following ones until a disk sets another limit: a disk without
+   * `maxSize` keeps the limit of the previous disk, see {@link SplitDataWriter#maxSize}.
    */
   maxSize?: number;
 }
@@ -1320,7 +1324,11 @@ export class SplitDataWriter implements Initializable, WritableWriter {
    */
   diskOffset: number;
   /**
-   * The maximum size of each disk in bytes.
+   * The maximum size of the disk being written in bytes.
+   *
+   * @remarks
+   * It starts at the `maxSize` passed to the constructor. Each disk that sets its own
+   * {@link WritableWriter#maxSize} replaces it, for that disk and the following ones.
    */
   maxSize: number;
   /**
@@ -4127,6 +4135,8 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
     | ReadableStream[];
   /**
    * The {@link Writer} instance used to write the content of the entry.
+   *
+   * @deprecated The property is never set, its value is always `undefined`.
    */
   writer:
     | Writer<WriterType>
@@ -4965,10 +4975,12 @@ export interface ZipDirectoryEntryExportOptions
     entry: EntryMetaData
   ): Promise<void> | void;
   /**
-   * The comment of every entry of the exported zip file, see {@link ZipWriterAddDataOptions#comment}.
+   * The comment of the exported entries, see {@link ZipWriterAddDataOptions#comment}.
    *
    * @remarks
-   * The comment of the zip file itself is {@link ZipDirectoryEntryExportOptions#globalComment}.
+   * It replaces the comment of the entries imported from a zip file. An entry added with a `comment` option of
+   * its own keeps that comment. The comment of the zip file itself is
+   * {@link ZipDirectoryEntryExportOptions#globalComment}.
    */
   comment?: string;
   /**

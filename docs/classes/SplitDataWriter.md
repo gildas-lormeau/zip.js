@@ -69,7 +69,12 @@ The byte offset of the disk being written.
 
 > **maxSize**: `number`
 
-The maximum size of each disk in bytes.
+The maximum size of the disk being written in bytes.
+
+#### Remarks
+
+It starts at the `maxSize` passed to the constructor. Each disk that sets its own
+[WritableWriter#maxSize](../interfaces/WritableWriter.md#maxsize) replaces it, for that disk and the following ones.
 
 #### Implementation of
 
