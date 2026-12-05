@@ -110,8 +110,11 @@ jobs:
       - run: npm ci
       - run: npx typedoc --out gh-pages/api
       - run: |
+          cp index.min.js gh-pages/playground/lib/index.min.js
+          cp dist/zip.min.js gh-pages/demos/lib/zip.min.js
+      - run: |
           cd gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add api
-          git diff --cached --quiet || { git commit -m "update api doc"; git push; }
+          git add api playground/lib/index.min.js demos/lib/zip.min.js
+          git diff --cached --quiet || { git commit -m "update api doc and zip.js builds"; git push; }
