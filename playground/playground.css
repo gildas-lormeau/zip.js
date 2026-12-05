@@ -93,6 +93,20 @@ button {
 	cursor: pointer;
 }
 
+button:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+#console button.location {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+}
+
 #run {
 	font-weight: 600;
 	background: #e3f1e6;

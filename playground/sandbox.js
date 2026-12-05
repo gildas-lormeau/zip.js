@@ -6,8 +6,22 @@
 	const METHODS = ["log", "info", "warn", "error", "debug", "dir", "table", "trace"];
 	const LEVELS = { warn: "warn", error: "error", trace: "error" };
 	const SCRIPT_NAME = "main.js";
+	const LOOP_TIME_LIMIT = 3000;
 	const nativeConsole = {};
-	let scriptURL;
+	let scriptURL, turnStart, turnPending;
+	const turnChannel = new MessageChannel();
+	turnChannel.port1.onmessage = () => turnPending = false;
+	Object.defineProperty(globalThis, "__loopGuard", {
+		value: () => {
+			if (!turnPending) {
+				turnPending = true;
+				turnStart = performance.now();
+				turnChannel.port2.postMessage(null);
+			} else if (performance.now() - turnStart > LOOP_TIME_LIMIT) {
+				throw new RangeError("Potential infinite loop: the page was blocked for more than " + LOOP_TIME_LIMIT / 1000 + " s, the loop was stopped.");
+			}
+		}
+	});
 
 	METHODS.forEach(method => {
 		nativeConsole[method] = console[method].bind(console);
