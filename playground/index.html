@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>zip.js playground</title>
+	<meta name="description" content="Edit and run zip.js examples in your browser.">
+	<link rel="stylesheet" href="playground.css">
+	<script type="module" src="playground.js"></script>
+</head>
+
+<body>
+	<header>
+		<h1><a href="../">zip.js</a> playground</h1>
+		<label class="examples">Example
+			<select id="examples"></select>
+		</label>
+		<button id="run" type="button" title="Run (Ctrl+Enter)">Run</button>
+		<button id="share" type="button" title="Copy a link to this code">Share</button>
+		<span id="status" role="status"></span>
+		<a class="docs" href="../api/index.html">API docs</a>
+	</header>
+	<main>
+		<section class="editor" aria-label="Code">
+			<div id="editor"></div>
+		</section>
+		<section class="output" aria-label="Output">
+			<h2>Page</h2>
+			<div id="frame-container"></div>
+			<h2>Console <button id="clear" type="button">Clear</button></h2>
+			<ol id="console" aria-live="polite"></ol>
+		</section>
+	</main>
+</body>
+
+</html>
