@@ -4100,6 +4100,11 @@ export class ZipEntry {
    * `{@link ZipDirectoryEntry}#export*()` and over the metadata of the entry they were imported from,
    * exactly like the options passed when adding an entry to the filesystem.
    *
+   * A directory created implicitly from a path gets its own ZIP record when you give it metadata
+   * such as a nonempty comment, a timestamp, permissions or extra fields. Removing the last such
+   * option with `undefined` makes the directory implicit again. Compression settings and options
+   * passed to the export method alone do not create directory records.
+   *
    * The options describing the data of an entry exported as-is, e.g.
    * {@link ZipWriterConstructorOptions#compressionMethod} and
    * {@link ZipWriterAddDataOptions#uncompressedSize}, are ignored: they are always the ones of the
@@ -4254,8 +4259,7 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
  * components, exactly like the filename of an imported entry, so `addText("a/b.txt", text)` adds
  * `"b.txt"` to the `"a"` directory and creates that directory when it does not exist. Empty
  * components and `"."` components are ignored. The directories created that way are navigable like
- * any other entry but are not written when the tree is exported, so the zip file holds the same
- * entries whichever way the path was built.
+ * any other entry. They are omitted from the ZIP unless given metadata with {@link ZipEntry#setOptions}.
  */
 export class ZipDirectoryEntry extends ZipEntry {
   /**
@@ -4516,10 +4520,9 @@ export class ZipDirectoryEntry extends ZipEntry {
    * the same `"a/b.txt"` entry. Filenames are normalized and validated beforehand, see
    * {@link GetEntriesOptions#normalizeFilename} and {@link GetEntriesOptions#filenameValidation}.
    *
-   * The directories created that way are navigable like any other entry but are not written back when the
-   * tree is exported: only the directories carried by the source zip file and the ones created with
-   * {@link ZipDirectoryEntry#addDirectory} are written. A zip file storing no directory entry therefore
-   * round-trips to a zip file storing no directory entry, instead of gaining one entry per path component.
+   * Export preserves the directory records in the source ZIP and writes directories created with
+   * {@link ZipDirectoryEntry#addDirectory}. A directory inferred from a filename is navigable but
+   * gets its own record only when given metadata with {@link ZipEntry#setOptions}.
    *
    * Passing a {@link ZipReader} instance is the way to read the data of the zip file itself, e.g. its
    * {@link ZipReader#prependedData} or its {@link ZipReader#comment} property, since the instance created
@@ -4667,9 +4670,9 @@ export class ZipDirectoryEntry extends ZipEntry {
    * offsets recorded in the central directory are then extended to 64 bits. Entries of equal size
    * put the same entries past 4GB whatever the order, so they stay determinable unless they differ
    * in whether they already carry a zip64 field, which changes the cost of crossing that boundary.
-   * Passing `bufferedWrite: false` makes both determinable again, as does exporting a tree holding no
-   * directory that was added explicitly and has children: the directories a name holding `"/"` creates are
-   * exempt, so `addText("a/b.txt", text)` stays determinable, while `addDirectory("a")` followed by two
+   * Passing `bufferedWrite: false` makes both determinable again, as does exporting a tree where no
+   * directory written to the ZIP has children. Implicit directories without metadata are exempt,
+   * so `addText("a/b.txt", text)` stays determinable, while `addDirectory("a")` followed by two
    * `addText` calls on it does not. It is thrown as well when
    * `signCentralDirectory` is set, the length of the signature being unknown until it is computed.
    *

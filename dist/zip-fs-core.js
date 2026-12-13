@@ -9785,6 +9785,12 @@
 	const ABORT_ERROR_NAME = "AbortError";
 	const EMPTY_RAW_PASSWORD = new Uint8Array(0);
 	const FALSE_ACCEPT_ERRORS = new Set([ERR_INVALID_CRC32, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_COMPRESSED_DATA]);
+	const DIRECTORY_METADATA_OPTIONS = [
+		"comment", "lastModDate", "rawLastModDate", "lastAccessDate", "creationDate",
+		"extraField", "localExtraField", "centralExtraField", "version", "versionMadeBy",
+		"internalFileAttributes", "externalFileAttributes", "msDosCompatible", "msdosAttributes", "msdosAttributesRaw",
+		"uid", "gid", "unixMode", "executable", "setuid", "setgid", "sticky"
+	];
 
 	class ZipEntry {
 
@@ -10893,7 +10899,15 @@
 	}
 
 	function isImplicitDirectory(child) {
-		return child.directory && child.data === null;
+		if (!child.directory || child.data !== null) {
+			return false;
+		}
+		// Only metadata set on the directory itself needs a record. Clearing it restores the original path.
+		const { options } = child;
+		return !options || !DIRECTORY_METADATA_OPTIONS.some(name => {
+			const value = options[name];
+			return value !== UNDEFINED_VALUE && value !== "" && !(value instanceof Map && !value.size);
+		});
 	}
 
 	async function exportZip(zipWriter, entry, selectedEntries, totalSize, options, readers) {

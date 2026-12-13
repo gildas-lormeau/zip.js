@@ -10,6 +10,8 @@ async function test() {
 	try {
 		for (const bufferedWrite of [true, false]) {
 			await implicitDirectoriesAreNotExported(bufferedWrite);
+			await implicitDirectoryMetadataIsExported(bufferedWrite);
+			await metadataOnCreatedPathsIsExported(bufferedWrite);
 			await sourceDirectoriesAreExported(bufferedWrite);
 			await addedDirectoriesAreExported(bufferedWrite);
 			await onlySourceDirectoriesSurviveAMixedTree(bufferedWrite);
@@ -31,6 +33,54 @@ async function implicitDirectoriesAreNotExported(bufferedWrite) {
 	await assertExportedNames(fs, ["a/b/c.txt"], bufferedWrite);
 	if (!fs.find("a") || !fs.find("a").directory || !fs.find("a/b/c.txt")) {
 		throw new Error("expected the implicit directories to stay navigable in the tree");
+	}
+}
+
+async function implicitDirectoryMetadataIsExported(bufferedWrite) {
+	const fs = await importZip(zipWriter => zipWriter.add("a/b/c.txt", new zip.TextReader(TEXT_CONTENT)));
+	const directory = fs.find("a/b");
+	directory.setOptions({});
+	await assertExportedNames(fs, ["a/b/c.txt"], bufferedWrite);
+	directory.setOptions({ level: 0, directory: true, comment: "", extraField: new Map() });
+	await assertExportedNames(fs, ["a/b/c.txt"], bufferedWrite);
+
+	directory.setOptions({ comment: "folder note" });
+	const ticks = [];
+	const options = { bufferedWrite, level: 0, comment: "default", onentryprogress: (index, total) => ticks.push(index + "/" + total) };
+	const predictedSize = await fs.getExportedSize(options);
+	const blob = await fs.exportBlob(options);
+	const reader = new zip.ZipReader(new zip.BlobReader(blob));
+	const entries = await reader.getEntries();
+	await reader.close();
+	const folder = entries.find(entry => entry.filename == "a/b/");
+	if (entries.length != 2 || !folder || !folder.directory || folder.comment != "folder note" ||
+		!entries.some(entry => entry.filename == "a/b/c.txt")) {
+		throw new Error("expected a directory record for the commented folder alone");
+	}
+	if (predictedSize != blob.size || ticks.join() != "1/2,2/2") {
+		throw new Error("size and progress must include the commented directory");
+	}
+	directory.setOptions({ comment: undefined });
+	await assertExportedNames(fs, ["a/b/c.txt"], bufferedWrite);
+	directory.setOptions({ unixMode: 0o750 });
+	directory.setOptions({ comment: "temporary" });
+	directory.setOptions({ comment: "" });
+	await assertExportedNames(fs, ["a/b/", "a/b/c.txt"], bufferedWrite);
+}
+
+async function metadataOnCreatedPathsIsExported(bufferedWrite) {
+	const fs = new zip.ZipFS();
+	fs.addText("a/b/c.txt", TEXT_CONTENT);
+	const lastModDate = new Date(Date.UTC(2024, 4, 6, 7, 8, 10));
+	fs.find("a").setOptions({ lastModDate });
+	fs.find("a/b").setOptions({ uid: 0 });
+	const reader = new zip.ZipReader(new zip.BlobReader(await fs.exportBlob({ bufferedWrite })));
+	const entries = await reader.getEntries();
+	await reader.close();
+	const parent = entries.find(entry => entry.filename == "a/");
+	const child = entries.find(entry => entry.filename == "a/b/");
+	if (!parent || parent.lastModDate.getTime() != lastModDate.getTime() || !child || child.uid !== 0) {
+		throw new Error("expected the directory timestamp and zero-valued owner id to survive export");
 	}
 }
 
