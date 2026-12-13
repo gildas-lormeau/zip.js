@@ -5260,7 +5260,7 @@ class ZipReader {
 				unixExternalUpper,
 				executable,
 				directory,
-				zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES
+				zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES && !(fileEntry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION)
 			});
 			const entry = new Entry(fileEntry);
 			if (fileEntry.zip64ExtraFieldMissing) {
@@ -5569,10 +5569,7 @@ let ZipEntry$1 = class ZipEntry {
 		}
 		const checkPasswordOnly = getOptionValue$1(zipEntry, options, OPTION_CHECK_PASSWORD_ONLY);
 		const encrypted = zipEntry.encrypted && (!passThroughEncryption || checkPasswordOnly);
-		const zipCrypto = encrypted && !extraFieldAES;
-		if (!passThroughEncryption) {
-			fileEntry.zipCrypto = zipCrypto;
-		}
+		const zipCrypto = encrypted && zipEntry.zipCrypto;
 		if (encrypted && (zipEntry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION) == BITFLAG_STRONG_ENCRYPTION) {
 			throw new Error(ERR_UNSUPPORTED_ENCRYPTION);
 		}

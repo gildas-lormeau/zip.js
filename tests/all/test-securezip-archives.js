@@ -115,7 +115,7 @@ async function testStrongEncryption(name, encryptionAlgorithm, bitLength, compre
 	const view = new DataView(strongEncryptionData.buffer, strongEncryptionData.byteOffset, strongEncryptionData.byteLength);
 	const rawData = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
 	const error = await getDataError(entry, { password: PASSWORD });
-	return entry.encrypted && entry.compressionMethod == compressionMethod &&
+	return entry.encrypted && entry.zipCrypto === false && entry.compressionMethod == compressionMethod &&
 		view.getUint16(0, true) == 2 &&
 		view.getUint16(2, true) == encryptionAlgorithm &&
 		view.getUint16(4, true) == bitLength &&
@@ -130,7 +130,7 @@ async function testCertificateEncryption() {
 	const view = new DataView(strongEncryptionData.buffer, strongEncryptionData.byteOffset, strongEncryptionData.byteLength);
 	const rawData = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
 	const error = await getDataError(entry, {});
-	return entry.encrypted && view.getUint16(2, true) == 0x6610 &&
+	return entry.encrypted && entry.zipCrypto === false && view.getUint16(2, true) == 0x6610 &&
 		(view.getUint16(6, true) & 0x0002) == 0x0002 &&
 		strongEncryptionData.length > 12 &&
 		rawData.length == entry.compressedSize &&
@@ -142,6 +142,9 @@ async function testMixedEncryption() {
 	const zipReader = new zip.ZipReader(new zip.HttpReader(url, { preventHeadRequest: true }));
 	const entries = await zipReader.getEntries();
 	const [plainEntry, strongEntry, traditionalEntry] = entries;
+	if (plainEntry.zipCrypto !== false || strongEntry.zipCrypto !== false || traditionalEntry.zipCrypto !== true) {
+		throw new Error("Only the traditionally encrypted entry should be identified as ZipCrypto");
+	}
 	const plainText = await plainEntry.getData(new zip.TextWriter());
 	const traditionalText = await traditionalEntry.getData(new zip.TextWriter(), { password: PASSWORD });
 	const error = await getDataError(strongEntry, { password: PASSWORD });
