@@ -43,6 +43,7 @@ async function test() {
 	testOK = testOK && await testStrongEncryption("lorem-secure-deflate64.zip", 0x6610, 256, 9);
 	testOK = testOK && await testCertificateEncryption();
 	testOK = testOK && await testMixedEncryption();
+	await testStrongEncryptionPassThrough();
 	for (const name of ["lorem-secure-full.zip", "lorem-secure-full-utf8.zip", "lorem-secure-full-small.zip",
 		"lorem-secure-full-multi.zip", "lorem-secure-cert-full.zip", "lorem-secure-signed-full.zip"]) {
 		testOK = testOK && await testEncryptedDirectory(name);
@@ -153,6 +154,35 @@ async function testMixedEncryption() {
 		strongEntry.filename == "strong.txt" && strongEntry.encrypted &&
 		traditionalEntry.filename == "traditional.txt" && traditionalEntry.encrypted && traditionalText.includes(LOREM_PREFIX) &&
 		Boolean(error) && error.message == zip.ERR_UNSUPPORTED_ENCRYPTION;
+}
+
+async function testStrongEncryptionPassThrough() {
+	const entry = await getFirstEntry("lorem-secure.zip");
+	const rawData = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
+	const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await expectUnsupportedEncryption(() => writer.add(entry.filename, new zip.Uint8ArrayReader(rawData), { entry, passThrough: true }));
+	await writer.close();
+
+	const url = new URL("../data/lorem-secure.zip", import.meta.url).href;
+	for (const passThrough of [true, false]) {
+		const fs = new zip.ZipFS();
+		await fs.importHttpContent(url, { preventHeadRequest: true, passThrough });
+		const options = passThrough ? {} : { readerOptions: { passThrough: true } };
+		await expectUnsupportedEncryption(() => fs.getExportedSize(options));
+		await expectUnsupportedEncryption(() => fs.exportUint8Array(options));
+	}
+}
+
+async function expectUnsupportedEncryption(operation) {
+	try {
+		await operation();
+	} catch (error) {
+		if (error.message == zip.ERR_UNSUPPORTED_ENCRYPTION) {
+			return;
+		}
+		throw error;
+	}
+	throw new Error("expected strong encryption pass-through to be rejected");
 }
 
 async function testEncryptedDirectory(name) {

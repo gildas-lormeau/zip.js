@@ -5264,7 +5264,9 @@ export const ERR_EXTRAFIELD_ZIP64_NOT_FOUND: string;
  */
 export const ERR_ENCRYPTED: string;
 /**
- * Unsupported encryption error
+ * Unsupported encryption error. The raw bytes of a PKWARE Strong Encryption entry can be read with
+ * `passThrough: true`, but {@link ZipWriter#add} with a source {@link ZipWriterAddDataOptions#entry}
+ * and filesystem ZIP exports cannot recreate the encryption headers for those bytes.
  */
 export const ERR_UNSUPPORTED_ENCRYPTION: string;
 /**

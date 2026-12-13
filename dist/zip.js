@@ -129,6 +129,7 @@
 	const ERR_LOCAL_FILE_HEADER_NOT_FOUND = "Local file header not found";
 	const ERR_OVERLAPPING_ENTRY = "Overlapping entry found";
 	const ERR_EXTRAFIELD_ZIP64_NOT_FOUND = "Zip64 extra field not found";
+	const ERR_UNSUPPORTED_ENCRYPTION = "Encryption method not supported";
 
 	const UNDEFINED_TYPE = "undefined";
 	const FUNCTION_TYPE = "function";
@@ -4776,7 +4777,6 @@
 	const ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND = "End of Zip64 central directory locator not found";
 	const ERR_CENTRAL_DIRECTORY_NOT_FOUND = "Central directory header not found";
 	const ERR_ENCRYPTED = "File contains encrypted entry";
-	const ERR_UNSUPPORTED_ENCRYPTION = "Encryption method not supported";
 	const ERR_SPLIT_ZIP_FILE = "Split zip file";
 	const ERR_ENTRY_DATA_OUT_OF_BOUNDS = "Entry data out of bounds";
 	const ERR_AMBIGUOUS_ARCHIVE = "Ambiguous archive";
@@ -7209,6 +7209,10 @@
 				compressionMethod
 			});
 			if (passThrough !== PASS_THROUGH_COMPRESSED) {
+				// Rebuilding the headers would identify strong encryption ciphertext as WinZip AES.
+				if (encrypted && (entry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION)) {
+					throw new Error(ERR_UNSUPPORTED_ENCRYPTION);
+				}
 				Object.assign(passThroughOptions, {
 					encrypted,
 					zipCrypto,
