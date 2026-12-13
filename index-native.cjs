@@ -9926,12 +9926,12 @@ class ZipFileEntry extends ZipEntry {
 		} else {
 			writer = new GenericWriter(writer);
 			const reader = zipEntry.reader = createReader(zipEntry.Reader, zipEntry.data, options);
-			const dataSize = zipEntry.uncompressedSize || reader.size;
+			const dataSize = getExtractedSize(zipEntry, options) || reader.size;
 			await Promise.all([initStream(reader), initStream(writer, dataSize)]);
 			const signal = checkSignalOption(options.signal);
 			const readable = createProgressReadable(zipEntry, reader, options, signal);
 			const preventClose = !ownsWritable(writer) && Boolean(options.preventClose);
-			zipEntry.uncompressedSize = reader.size;
+			updateReaderSize(zipEntry, reader);
 			await toCompatibleReadable(readable).pipeTo(toCompatibleWritable(writer.writable), { signal, preventClose, preventAbort: preventClose });
 			return writer.getData ? writer.getData() : writer.writable;
 		}
@@ -10304,7 +10304,8 @@ class ZipDirectoryEntry extends ZipEntry {
 			zipWriterProvided ? UNDEFINED_VALUE : initStream(writer)
 		]);
 		const zipWriter = zipWriterProvided ? writer : new ZipWriter(writer, options);
-		await exportZip(zipWriter, zipEntry, selectedEntries, getSelectedSize(selectedEntries, getUncompressedSize), options, readers);
+		const totalSize = getSelectedSize(readers.values(), reader => reader.size);
+		await exportZip(zipWriter, zipEntry, selectedEntries, totalSize, options, readers);
 		if (zipWriterProvided) {
 			return zipWriter;
 		}
@@ -10323,7 +10324,7 @@ class ZipDirectoryEntry extends ZipEntry {
 		const children = Array.from(selectedEntries);
 		const entries = children.filter(child => !isImplicitDirectory(child)).map(child => {
 			const { name, entryOptions } = getChildEntryOptions(child, zipEntry, options);
-			return { name, size: child.directory ? 0 : getDeterminedSize(child, isPassThrough(child, options)), options: entryOptions };
+			return { name, size: child.directory ? 0 : getDeterminedSize(child, options.readerOptions), options: entryOptions };
 		});
 		const writeOrderGuaranteed = !options.bufferedWrite ||
 			(entries.every(entry => entry.options.keepOrder !== false) &&
@@ -10568,13 +10569,24 @@ async function selectEntries(entry, filter) {
 	return selectedEntries;
 }
 
-function getUncompressedSize(entry) {
-	return entry.uncompressedSize;
+function updateReaderSize(entry, reader) {
+	// A temporary pass-through override changes the bytes read, not the size established at import.
+	if (!(entry.data instanceof Entry) && reader.size !== UNDEFINED_VALUE) {
+		entry.uncompressedSize = reader.size;
+		entry.undeterminedSize = false;
+	}
 }
 
-function getExtractedSize(entry, passThrough) {
+function getPassThrough(defaults, readerOptions) {
+	return readerOptions && readerOptions.passThrough !== UNDEFINED_VALUE ? readerOptions.passThrough : defaults.passThrough;
+}
+
+function getExtractedSize(entry, readerOptions) {
 	const { data } = entry;
-	return passThrough && data instanceof Entry ? data.compressedSize : entry.uncompressedSize;
+	if (data instanceof Entry) {
+		return getPassThrough(entry, readerOptions) ? data.compressedSize : data.uncompressedSize;
+	}
+	return entry.uncompressedSize;
 }
 
 function getReadableReader(readable) {
@@ -10602,6 +10614,7 @@ function getZipBlobReader(options, passwordState) {
 			const readerOptions = Object.assign({}, options, zipBlobReader.options);
 			const { checkOverlappingEntry, checkOverlappingEntryOnly } = readerOptions;
 			const data = await readEntryData(zipBlobReader.entry, Object.assign(readerOptions, {
+				passThrough: getPassThrough(options, zipBlobReader.options),
 				checkPasswordOnly: false,
 				checkOverlappingEntry: checkOverlappingEntryOnly || checkOverlappingEntry,
 				checkOverlappingEntryOnly: false,
@@ -10665,10 +10678,7 @@ async function initReaders(entry, selectedEntries, options) {
 			}
 			throw error;
 		}
-		if (reader.size !== UNDEFINED_VALUE) {
-			child.uncompressedSize = reader.size;
-			child.undeterminedSize = false;
-		}
+		updateReaderSize(child, reader);
 	}));
 	return readers;
 }
@@ -10723,7 +10733,7 @@ function getChildEntryOptions(child, selectedEntry, options) {
 	let zipEntryMetadata = {};
 	let passThroughOptions = {};
 	if (child.data instanceof Entry) {
-		const passThrough = isPassThrough(child, options);
+		const passThrough = !child.directory && getPassThrough(child, options.readerOptions);
 		const lastModDateOverride = childOptions.lastModDate === UNDEFINED_VALUE ? options.lastModDate : childOptions.lastModDate;
 		({ entryOptions: zipEntryMetadata, passThroughOptions } = getSourceEntryOptions(child.data, passThrough, lastModDateOverride));
 		if (passThrough) {
@@ -10737,12 +10747,15 @@ function getChildEntryOptions(child, selectedEntry, options) {
 	return { name, entryOptions };
 }
 
-function getDeterminedSize(child, passThrough) {
+function getDeterminedSize(child, readerOptions) {
+	if (child.data instanceof Entry) {
+		return getExtractedSize(child, readerOptions);
+	}
 	const { reader } = child;
 	if (reader && reader.size !== UNDEFINED_VALUE) {
 		return reader.size;
 	}
-	return child.undeterminedSize ? UNDEFINED_VALUE : getExtractedSize(child, passThrough);
+	return child.undeterminedSize ? UNDEFINED_VALUE : child.uncompressedSize;
 }
 
 function checkReaderOptions(readerOptions) {
@@ -10913,11 +10926,6 @@ function getData64URISize(dataURI) {
 	return Math.floor((dataEnd - dataStart) * 0.75);
 }
 
-function isPassThrough(child, options) {
-	const { readerOptions } = options;
-	return Boolean(!child.directory && (child.passThrough || (readerOptions && readerOptions.passThrough)));
-}
-
 function isImplicitDirectory(child) {
 	return child.directory && child.data === null;
 }
@@ -11047,7 +11055,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 		preventClose: false
 	});
 	const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter));
-	const totalSize = getSelectedSize(selectedEntries, entry => getExtractedSize(entry, getDataOptions.passThrough));
+	const totalSize = getSelectedSize(selectedEntries, entry => getExtractedSize(entry, getDataOptions));
 	const exportedEntryNames = [];
 	let exportAborted = false;
 	let writtenSize = 0;

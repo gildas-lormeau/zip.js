@@ -4028,7 +4028,8 @@ export class ZipEntry {
    *
    * @remarks It is the size of the raw compressed content when the entry has been imported with the
    * `passThrough` option set to `true`, since the entry holds the compressed data in that case. The
-   * uncompressed size of the original entry remains available in {@link ZipEntry#data}.
+   * uncompressed size of the original entry remains available in {@link ZipEntry#data}. Overriding
+   * `passThrough` for a read or export leaves the size established at import unchanged.
    *
    * It is updated by the `{@link ZipFileEntry}#replace*()` methods, and it is `0` for an entry holding
    * a `ReadableStream` instance, whose size is only known once the entry has been read.
@@ -5018,7 +5019,8 @@ export interface ZipDirectoryEntryExportOptions
    *
    * The {@link ZipReaderOptions#passThrough} option set here exports the entries imported from a zip
    * file as-is, without decompressing and decrypting them, exactly as importing them with this option
-   * does. It is ignored by the entries added to the filesystem, which are compressed as usual.
+   * does. Setting it to `false` overrides an import with `passThrough: true` for this export.
+   * It is ignored by the entries added to the filesystem, which are compressed as usual.
    *
    * A value which is neither an object nor unset throws an {@link ERR_INVALID_READER_OPTIONS} error.
    */
