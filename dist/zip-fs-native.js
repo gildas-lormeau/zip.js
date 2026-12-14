@@ -10316,7 +10316,7 @@
 				zipWriterProvided ? UNDEFINED_VALUE : initStream(writer)
 			]);
 			const zipWriter = zipWriterProvided ? writer : new ZipWriter(writer, options);
-			const totalSize = getSelectedSize(readers.values(), reader => reader.size);
+			const totalSize = getSelectedSize(selectedEntries, child => child.directory ? 0 : getExtractedSize(child, readerOptions));
 			await exportZip(zipWriter, zipEntry, selectedEntries, totalSize, options, readers);
 			if (zipWriterProvided) {
 				return zipWriter;
@@ -10641,6 +10641,10 @@
 			readUint8Array(index, length) {
 				return this.blobReader.readUint8Array(index, length);
 			}
+
+			dispose() {
+				this.data = this.blobReader = UNDEFINED_VALUE;
+			}
 		};
 	}
 
@@ -10673,26 +10677,31 @@
 	}
 
 	async function initReaders(entry, selectedEntries, options) {
-		const fileEntries = Array.from(selectedEntries).filter(child => !child.directory);
+		// Imported entries already carry both sizes. Defer those reads until a write slot is available.
+		const fileEntries = Array.from(selectedEntries).filter(child => !child.directory && !(child.data instanceof Entry));
 		const readers = new Map();
 		await Promise.all(fileEntries.map(async child => {
 			const reader = child.reader = createReader(child.Reader, child.data, options);
 			readers.set(child, reader);
-			try {
-				await initStream(reader);
-			} catch (error) {
-				try {
-					error.entry = child;
-					error.entryId = child.id;
-					error.entryName = child.getRelativeName(entry);
-				} catch {
-					// ignored
-				}
-				throw error;
-			}
+			await initEntryReader(reader, child, entry);
 			updateReaderSize(child, reader);
 		}));
 		return readers;
+	}
+
+	async function initEntryReader(reader, child, entry) {
+		try {
+			await initStream(reader);
+		} catch (error) {
+			try {
+				error.entry = child;
+				error.entryId = child.id;
+				error.entryName = child.getRelativeName(entry);
+			} catch {
+				// ignored
+			}
+			throw error;
+		}
 	}
 
 	function detach(entry) {
@@ -10952,6 +10961,9 @@
 
 	async function exportZip(zipWriter, entry, selectedEntries, totalSize, options, readers) {
 		const { onstart, onprogress, onend, onentryprogress } = options;
+		const { maxWorkers } = getConfiguration();
+		const pendingReaders = [];
+		let lastSubmission;
 		const selectedEntry = entry;
 		const totalEntries = getSelectedSize(selectedEntries, child => isImplicitDirectory(child) ? 0 : 1);
 		let writtenSize = 0;
@@ -10987,9 +10999,67 @@
 			if (isImplicitDirectory(child) || !selectedEntries.has(child)) {
 				return;
 			}
+			let entryMetadata;
+			if (!child.directory && child.data instanceof Entry) {
+				entryMetadata = await addImportedChild(child);
+			} else {
+				if (lastSubmission) {
+					await lastSubmission;
+				}
+				entryMetadata = await writeChild(child, readers.get(child));
+			}
+			writtenEntries++;
+			if (onentryprogress) {
+				await callHandler(onentryprogress, writtenEntries, totalEntries, entryMetadata);
+			}
+		}
+
+		async function addImportedChild(child) {
+			const previousSubmission = lastSubmission;
+			let submit, release;
+			if (options.bufferedWrite) {
+				// Reserve the submission order before awaiting a slot. The slot stays occupied
+				// through the write, so finished reads cannot accumulate behind a slow writer.
+				lastSubmission = new Promise(resolve => submit = resolve);
+				const available = pendingReaders.length >= maxWorkers && pendingReaders.shift();
+				pendingReaders.push(new Promise(resolve => release = resolve));
+				if (available) {
+					await available;
+				}
+			}
+			let reader;
+			try {
+				throwIfAborted(options.signal);
+				reader = createReader(child.Reader, child.data, options.readerOptions);
+				// Read before resolving writer options: local headers can supply dates and Unix ids.
+				await initEntryReader(reader, child, selectedEntry);
+				if (previousSubmission) {
+					await previousSubmission;
+				}
+				const result = writeChild(child, reader);
+				if (submit) {
+					submit();
+					submit = UNDEFINED_VALUE;
+				}
+				return await result;
+			} finally {
+				if (reader) {
+					reader.dispose();
+				}
+				if (submit) {
+					// Skip a failed read without letting later entries overtake its predecessor.
+					submit(previousSubmission);
+				}
+				if (release) {
+					release();
+				}
+			}
+		}
+
+		function writeChild(child, reader) {
 			const { name, entryOptions } = getChildEntryOptions(child, selectedEntry, options);
 			let entryWrittenSize = 0;
-			const entryMetadata = await zipWriter.add(name, readers.get(child), Object.assign(entryOptions, {
+			return zipWriter.add(name, reader, Object.assign(entryOptions, {
 				onstart: UNDEFINED_VALUE,
 				onend: UNDEFINED_VALUE,
 				onprogress: async indexProgress => {
@@ -11000,10 +11070,6 @@
 					}
 				}
 			}));
-			writtenEntries++;
-			if (onentryprogress) {
-				await callHandler(onentryprogress, writtenEntries, totalEntries, entryMetadata);
-			}
 		}
 	}
 

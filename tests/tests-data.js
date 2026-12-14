@@ -156,6 +156,7 @@ export default ([
 	{ title: "Filesystem export zip", script: "./test-fs-export-zip.js" },
 	{ title: "Filesystem export into a ZipWriter", script: "./test-fs-export-zip-writer.js" },
 	{ title: "Filesystem export progress", script: "./test-fs-export-progress.js" },
+	{ title: "Filesystem lazy export", script: "./test-fs-lazy-export.js" },
 	{ title: "Filesystem export password", script: "./test-fs-export-password.js" },
 	{ title: "Filesystem export handle cleanup", script: "./test-fs-export-handle-cleanup.js" },
 	{ title: "Filesystem add entry read error", script: "./test-fs-add-entry-read-error.js" },

@@ -4130,7 +4130,8 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
    */
   directory: void;
   /**
-   * The {@link Reader} instance used to read the content of the entry.
+   * The {@link Reader} instance used to read the content of the entry. ZIP exports use a temporary
+   * reader for imported entries and leave this property unchanged.
    */
   reader:
     | Reader<ReaderType>
@@ -4895,6 +4896,12 @@ export interface ZipDirectoryEntryGetChildrenOptions {
  * the options describing the data of the entries exported as-is, e.g.
  * {@link ZipWriterConstructorOptions#compressionMethod} and
  * {@link ZipWriterAddDataOptions#uncompressedSize}, are always the ones of the original entries.
+ *
+ * The writer reads imported ZIP entries as it processes them. Each active entry is read into a
+ * temporary blob that the export releases once the writer finishes with that entry. With
+ * `bufferedWrite: false` entries are processed one at a time. Parallel writes are limited by
+ * {@link Configuration#maxWorkers}. A read error can therefore occur after earlier entries have
+ * reached the output. A caller-supplied {@link ZipWriter} retains completed entries on failure.
  *
  * The {@link ZipWriterConstructorOptions#password} option encrypts the exported zip file. It never
  * decrypts the entries being exported: the password of an entry imported from an encrypted zip file
