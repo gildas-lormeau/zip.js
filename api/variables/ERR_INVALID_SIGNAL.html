@@ -15,11 +15,12 @@
 </div>
 <div class="tsd-comment tsd-typography">
 <div class="tsd-tag-remarks">
-<h4 class="tsd-anchor-link" id="remarks">Remarks<a href="#remarks" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>Thrown when the <code>signal</code> option is not an <code>AbortSignal</code>. Any object exposing <code>addEventListener()</code> and a boolean <code>aborted</code>
-property is accepted, so a signal coming from another realm keeps working.</p>
+<h4 class="tsd-anchor-link" id="remarks">Remarks<a href="#remarks" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>Thrown when the <code>signal</code> option is not an <code>AbortSignal</code>. The check accepts signals from other realms
+by checking for <code>addEventListener()</code> and a boolean <code>aborted</code> property. A signal that has not yet
+been aborted must also expose <code>removeEventListener()</code> so listeners can be released.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L5401">index.d.ts:5401</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L5431">index.d.ts:5431</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

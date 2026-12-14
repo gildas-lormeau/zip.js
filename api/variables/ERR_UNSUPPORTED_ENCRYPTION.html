@@ -11,10 +11,12 @@
 <li><a href="" aria-current="page">ERR_UNSUPPORTED_ENCRYPTION</a></li></ul>
 <h1>Variable ERR_UNSUPPORTED_ENCRYPTION<code class="tsd-tag">Const</code></h1></div>
 <div class="tsd-signature"><span class="tsd-kind-variable">ERR_UNSUPPORTED_ENCRYPTION</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
-<div class="tsd-comment tsd-typography"><p>Unsupported encryption error</p>
+<div class="tsd-comment tsd-typography"><p>Unsupported encryption error. The raw bytes of a PKWARE Strong Encryption entry can be read with
+<code>passThrough: true</code>, but <a href="../classes/ZipWriter.html#add" class="tsd-kind-method">ZipWriter#add</a> with a source <a href="../interfaces/ZipWriterAddDataOptions.html#entry" class="tsd-kind-property">ZipWriterAddDataOptions#entry</a>
+and filesystem ZIP exports cannot recreate the encryption headers for those bytes.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L5269">index.d.ts:5269</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L5298">index.d.ts:5298</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -19,8 +19,7 @@
 components, exactly like the filename of an imported entry, so <code>addText(&quot;a/b.txt&quot;, text)</code> adds
 <code>&quot;b.txt&quot;</code> to the <code>&quot;a&quot;</code> directory and creates that directory when it does not exist. Empty
 components and <code>&quot;.&quot;</code> components are ignored. The directories created that way are navigable like
-any other entry but are not written when the tree is exported, so the zip file holds the same
-entries whichever way the path was built.</p>
+any other entry. They are omitted from the ZIP unless given metadata with <a href="ZipEntry.html#setoptions" class="tsd-kind-method">ZipEntry#setOptions</a>.</p>
 </div></div></section>
 <section class="tsd-panel tsd-hierarchy" data-refl="1272">
 <h4>Hierarchy (<a href="../hierarchy.html#ZipDirectoryEntry">View Summary</a>)</h4>
@@ -29,7 +28,7 @@ entries whichever way the path was built.</p>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">ZipDirectoryEntry</span></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4259">index.d.ts:4259</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4267">index.d.ts:4267</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -107,7 +106,7 @@ entries whichever way the path was built.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#children">children</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4040">index.d.ts:4040</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4042">index.d.ts:4042</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="data"><code class="tsd-tag">Optional</code><span>data</span><a href="#data" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">data</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/EntryMetaData.html" class="tsd-signature-type tsd-kind-interface">EntryMetaData</a></div>
@@ -115,14 +114,14 @@ entries whichever way the path was built.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#data">data</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4017">index.d.ts:4017</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4018">index.d.ts:4018</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="directory"><span>directory</span><a href="#directory" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">directory</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">true</span></div>
 <div class="tsd-comment tsd-typography"><p><code>true</code> for  <a href="#" class="tsd-kind-class">ZipDirectoryEntry</a> instances.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4263">index.d.ts:4263</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4271">index.d.ts:4271</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="id"><span>id</span><a href="#id" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">id</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
@@ -130,7 +129,7 @@ entries whichever way the path was built.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#id">id</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4021">index.d.ts:4021</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4022">index.d.ts:4022</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="name"><span>name</span><a href="#name" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
@@ -138,7 +137,7 @@ entries whichever way the path was built.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#name">name</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4013">index.d.ts:4013</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4014">index.d.ts:4014</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="options"><code class="tsd-tag">Optional</code> <code class="tsd-tag">Readonly</code><span>options</span><a href="#options" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">options</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/ZipWriterAddDataOptions.html" class="tsd-signature-type tsd-kind-interface">ZipWriterAddDataOptions</a></div>
@@ -152,7 +151,7 @@ entries whichever way the path was built.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#options">options</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4049">index.d.ts:4049</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4051">index.d.ts:4051</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="parent"><code class="tsd-tag">Optional</code><span>parent</span><a href="#parent" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">parent</span><span class="tsd-signature-symbol">?:</span> <a href="ZipEntry.html" class="tsd-signature-type tsd-kind-class">ZipEntry</a></div>
@@ -160,7 +159,7 @@ entries whichever way the path was built.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#parent">parent</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4025">index.d.ts:4025</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4026">index.d.ts:4026</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="uncompressedsize"><span>uncompressed<wbr/>Size</span><a href="#uncompressedsize" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">uncompressedSize</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
@@ -170,13 +169,14 @@ entries whichever way the path was built.</p>
 <div class="tsd-tag-remarks">
 <h4 class="tsd-anchor-link" id="remarks-2">Remarks<a href="#remarks-2" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>It is the size of the raw compressed content when the entry has been imported with the
 <code>passThrough</code> option set to <code>true</code>, since the entry holds the compressed data in that case. The
-uncompressed size of the original entry remains available in <a href="ZipEntry.html#data" class="tsd-kind-property">ZipEntry#data</a>.</p>
+uncompressed size of the original entry remains available in <a href="ZipEntry.html#data" class="tsd-kind-property">ZipEntry#data</a>. Overriding
+<code>passThrough</code> for a read or export leaves the size established at import unchanged.</p>
 <p>It is updated by the <code>{@link ZipFileEntry}#replace*()</code> methods, and it is <code>0</code> for an entry holding
 a <code>ReadableStream</code> instance, whose size is only known once the entry has been read.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#uncompressedsize">uncompressedSize</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4036">index.d.ts:4036</a></li></ul></aside></section></section></details>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4038">index.d.ts:4038</a></li></ul></aside></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -203,7 +203,7 @@ a <code>ReadableStream</code> instance, whose size is only known once the entry 
 <h4 class="tsd-returns-title">Returns <a href="ZipFileEntry.html" class="tsd-signature-type tsd-kind-class">ZipFileEntry</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Blob</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">Blob</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4320">index.d.ts:4320</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4328">index.d.ts:4328</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="adddata64uri"><span>add<wbr/>Data64<wbr/>URI</span><a href="#adddata64uri" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -227,7 +227,7 @@ a <code>ReadableStream</code> instance, whose size is only known once the entry 
 <h4 class="tsd-returns-title">Returns <a href="ZipFileEntry.html" class="tsd-signature-type tsd-kind-class">ZipFileEntry</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4333">index.d.ts:4333</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4341">index.d.ts:4341</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="adddirectory"><span>add<wbr/>Directory</span><a href="#adddirectory" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -248,7 +248,7 @@ a <code>ReadableStream</code> instance, whose size is only known once the entry 
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">ZipDirectoryEntry</a></h4><p>A <a href="#" class="tsd-kind-class">ZipDirectoryEntry</a> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4295">index.d.ts:4295</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4303">index.d.ts:4303</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="addfile"><span>add<wbr/>File</span><a href="#addfile" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -269,7 +269,7 @@ a <code>ReadableStream</code> instance, whose size is only known once the entry 
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="ZipEntry.html" class="tsd-signature-type tsd-kind-class">ZipEntry</a><span class="tsd-signature-symbol">&gt;</span></h4><p>A promise resolving to a <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> or a <a href="#" class="tsd-kind-class">ZipDirectoryEntry</a> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4384">index.d.ts:4384</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4392">index.d.ts:4392</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="addfilesystementry"><span>add<wbr/>File<wbr/>System<wbr/>Entry</span><a href="#addfilesystementry" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -293,7 +293,7 @@ files, which is otherwise taken from each <code>FileSystemEntry</code> instance.
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="ZipEntry.html" class="tsd-signature-type tsd-kind-class">ZipEntry</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A promise resolving to an array of <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> or a <a href="#" class="tsd-kind-class">ZipDirectoryEntry</a> instances.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4396">index.d.ts:4396</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4404">index.d.ts:4404</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="addfilesystemhandle"><span>add<wbr/>File<wbr/>System<wbr/>Handle</span><a href="#addfilesystemhandle" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -320,7 +320,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="ZipEntry.html" class="tsd-signature-type tsd-kind-class">ZipEntry</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A promise resolving to an array of <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> or a <a href="#" class="tsd-kind-class">ZipDirectoryEntry</a> instances.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4415">index.d.ts:4415</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4423">index.d.ts:4423</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="addhttpcontent"><span>add<wbr/>Http<wbr/>Content</span><a href="#addhttpcontent" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -344,7 +344,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <a href="ZipFileEntry.html" class="tsd-signature-type tsd-kind-class">ZipFileEntry</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4359">index.d.ts:4359</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4367">index.d.ts:4367</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="addreadable"><span>add<wbr/>Readable</span><a href="#addreadable" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -368,7 +368,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <a href="ZipFileEntry.html" class="tsd-signature-type tsd-kind-class">ZipFileEntry</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">ReadableStream</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4372">index.d.ts:4372</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4380">index.d.ts:4380</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="addtext"><span>add<wbr/>Text</span><a href="#addtext" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -392,7 +392,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <a href="ZipFileEntry.html" class="tsd-signature-type tsd-kind-class">ZipFileEntry</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4307">index.d.ts:4307</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4315">index.d.ts:4315</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="adduint8array"><span>add<wbr/>Uint8<wbr/>Array</span><a href="#adduint8array" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -416,7 +416,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <a href="ZipFileEntry.html" class="tsd-signature-type tsd-kind-class">ZipFileEntry</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Uint8Array</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">ArrayBufferLike</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">Uint8Array</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">ArrayBufferLike</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4346">index.d.ts:4346</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4354">index.d.ts:4354</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checkpassword"><span>check<wbr/>Password</span><a href="#checkpassword" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -433,7 +433,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#checkpassword">checkPassword</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4077">index.d.ts:4077</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4079">index.d.ts:4079</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="clone"><span>clone</span><a href="#clone" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -451,7 +451,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <a href="ZipEntry.html" class="tsd-signature-type tsd-kind-class">ZipEntry</a></h4><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#clone">clone</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4055">index.d.ts:4055</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4057">index.d.ts:4057</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="exportblob"><span>export<wbr/>Blob</span><a href="#exportblob" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -469,7 +469,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Blob</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A promise resolving to the <code>Blob</code> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4548">index.d.ts:4548</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4560">index.d.ts:4560</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="exportdata64uri"><span>export<wbr/>Data64<wbr/>URI</span><a href="#exportdata64uri" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -487,7 +487,7 @@ files, which is otherwise taken from each <code>FileSystemHandle</code> instance
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A promise resolving to the Data URI <code>string</code> encoded in Base64.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4555">index.d.ts:4555</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4567">index.d.ts:4567</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="exportfilesystemhandle"><span>export<wbr/>File<wbr/>System<wbr/>Handle</span><a href="#exportfilesystemhandle" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -531,7 +531,7 @@ as a regular file whose content is the path of the link target, because the File
 create symbolic links.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4605">index.d.ts:4605</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4617">index.d.ts:4617</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="exportuint8array"><span>export<wbr/>Uint8<wbr/>Array</span><a href="#exportuint8array" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -549,7 +549,7 @@ create symbolic links.</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">Uint8Array</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">ArrayBufferLike</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A promise resolving to the <code>Uint8Array</code> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4562">index.d.ts:4562</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4574">index.d.ts:4574</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="exportwritable"><span>export<wbr/>Writable</span><a href="#exportwritable" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -570,7 +570,7 @@ create symbolic links.</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">WritableStream</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">&gt;</span></h4><p>A promise resolving to the <code>WritableStream</code> instance.</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4572">index.d.ts:4572</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4584">index.d.ts:4584</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="exportzip"><span>export<wbr/>Zip</span><a href="#exportzip" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -611,7 +611,7 @@ archive rather than the exported tree, so an archive composed of several trees c
 written by the single <a href="ZipWriter.html#close" class="tsd-kind-method">ZipWriter#close</a> call that finalizes it.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4635">index.d.ts:4635</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4647">index.d.ts:4647</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getchildbyname"><span>get<wbr/>Child<wbr/>By<wbr/>Name</span><a href="#getchildbyname" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -629,7 +629,7 @@ written by the single <a href="ZipWriter.html#close" class="tsd-kind-method">Zip
 <h4 class="tsd-returns-title">Returns <a href="ZipEntry.html" class="tsd-signature-type tsd-kind-class">ZipEntry</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">undefined</span></h4><p>A <a href="ZipFileEntry.html" class="tsd-kind-class">ZipFileEntry</a> or a <a href="#" class="tsd-kind-class">ZipDirectoryEntry</a> instance (use the <a href="ZipFileEntry.html#directory" class="tsd-kind-property">ZipFileEntry#directory</a> and <a href="#directory" class="tsd-kind-property">ZipDirectoryEntry#directory</a> properties to differentiate entries).</p>
 <aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4270">index.d.ts:4270</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4278">index.d.ts:4278</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getchildren"><span>get<wbr/>Children</span><a href="#getchildren" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -657,7 +657,7 @@ Node.js. This is also the order in which <code>{@link ZipDirectoryEntry}#export*
 <p>Unlike <a href="ZipFS.html#entries" class="tsd-kind-property">ZipFS#entries</a>, the directory itself is not included and removed entries leave no empty slot.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4287">index.d.ts:4287</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4295">index.d.ts:4295</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="getexportedsize"><span>get<wbr/>Exported<wbr/>Size</span><a href="#getexportedsize" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -665,7 +665,9 @@ Node.js. This is also the order in which <code>{@link ZipDirectoryEntry}#export*
 <div class="tsd-signature tsd-anchor-link" id="getexportedsize-1"><span class="tsd-kind-call-signature">getExportedSize</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/ZipDirectoryEntryExportOptions.html" class="tsd-signature-type tsd-kind-interface">ZipDirectoryEntryExportOptions</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">&gt;</span><a href="#getexportedsize-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
 <div class="tsd-comment tsd-typography"><p>Computes the exact size in bytes of the zip file that <code>export*()</code> would produce for the entry
-and its descendants, without reading or compressing any data.</p>
+and its descendants, without reading or compressing file contents. For files imported from
+a ZIP, the calculation may read local headers to account for timestamps and Unix ownership
+fields missing from the central directory. Remote archives may require extra range requests.</p>
 <p>Pass the same options object that will be passed to the export method, otherwise the result
 will not match. The computation assumes the export creates the writer, where <code>bufferedWrite</code>
 defaults to <code>true</code>; a <a href="ZipWriter.html" class="tsd-kind-class">ZipWriter</a> passed to <a href="#exportzip" class="tsd-kind-method">ZipDirectoryEntry#exportZip</a> defaults
@@ -695,9 +697,9 @@ entry, and when the archive exceeds 4GB and the order could change the result, s
 offsets recorded in the central directory are then extended to 64 bits. Entries of equal size
 put the same entries past 4GB whatever the order, so they stay determinable unless they differ
 in whether they already carry a zip64 field, which changes the cost of crossing that boundary.
-Passing <code>bufferedWrite: false</code> makes both determinable again, as does exporting a tree holding no
-directory that was added explicitly and has children: the directories a name holding <code>&quot;/&quot;</code> creates are
-exempt, so <code>addText(&quot;a/b.txt&quot;, text)</code> stays determinable, while <code>addDirectory(&quot;a&quot;)</code> followed by two
+Passing <code>bufferedWrite: false</code> makes both determinable again, as does exporting a tree where no
+directory written to the ZIP has children. Implicit directories without metadata are exempt,
+so <code>addText(&quot;a/b.txt&quot;, text)</code> stays determinable, while <code>addDirectory(&quot;a&quot;)</code> followed by two
 <code>addText</code> calls on it does not. It is thrown as well when
 <code>signCentralDirectory</code> is set, the length of the signature being unknown until it is computed.</p>
 <p>An entry asking for compression is stored instead when no deflate implementation is reachable,
@@ -708,7 +710,7 @@ on a platform carrying deflate and returns a size on one that does not.</p>
 <h4 class="tsd-anchor-link" id="throws">Throws<a href="#throws" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p><a href="../variables/ERR_UNDETERMINED_SIZE.html" class="tsd-kind-variable">ERR_UNDETERMINED_SIZE</a> if the size cannot be determined.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4683">index.d.ts:4683</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4697">index.d.ts:4697</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="getfullname"><span>get<wbr/>Fullname</span><a href="#getfullname" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -720,7 +722,7 @@ on a platform carrying deflate and returns a size on one that does not.</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">string</span></h4><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#getfullname">getFullname</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4059">index.d.ts:4059</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4061">index.d.ts:4061</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="getrelativename"><span>get<wbr/>Relative<wbr/>Name</span><a href="#getrelativename" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -736,7 +738,7 @@ on a platform carrying deflate and returns a size on one that does not.</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">string</span></h4><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#getrelativename">getRelativeName</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4063">index.d.ts:4063</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4065">index.d.ts:4065</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="importblob"><span>import<wbr/>Blob</span><a href="#importblob" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -764,7 +766,7 @@ the filenames.</p>
 zip file itself, e.g. its <a href="ZipReader.html#prependeddata" class="tsd-kind-property">ZipReader#prependedData</a> or its <a href="ZipReader.html#comment" class="tsd-kind-property">ZipReader#comment</a> property.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4431">index.d.ts:4431</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4439">index.d.ts:4439</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="importdata64uri"><span>import<wbr/>Data64<wbr/>URI</span><a href="#importdata64uri" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -792,7 +794,7 @@ the filenames.</p>
 zip file itself, e.g. its <a href="ZipReader.html#prependeddata" class="tsd-kind-property">ZipReader#prependedData</a> or its <a href="ZipReader.html#comment" class="tsd-kind-property">ZipReader#comment</a> property.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4447">index.d.ts:4447</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4455">index.d.ts:4455</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="importhttpcontent"><span>import<wbr/>Http<wbr/>Content</span><a href="#importhttpcontent" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -820,7 +822,7 @@ the filenames.</p>
 zip file itself, e.g. its <a href="ZipReader.html#prependeddata" class="tsd-kind-property">ZipReader#prependedData</a> or its <a href="ZipReader.html#comment" class="tsd-kind-property">ZipReader#comment</a> property.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4479">index.d.ts:4479</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4487">index.d.ts:4487</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="importreadable"><span>import<wbr/>Readable</span><a href="#importreadable" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -851,7 +853,7 @@ a large file without buffering it, use <a href="#importzip" class="tsd-kind-meth
 the <a href="ZipReader.html" class="tsd-kind-class">ZipReader</a> constructor remarks and the <a href="Reader.html" class="tsd-kind-class">Reader</a> examples.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4499">index.d.ts:4499</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4507">index.d.ts:4507</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="importuint8array"><span>import<wbr/>Uint8<wbr/>Array</span><a href="#importuint8array" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -879,7 +881,7 @@ the filenames.</p>
 zip file itself, e.g. its <a href="ZipReader.html#prependeddata" class="tsd-kind-property">ZipReader#prependedData</a> or its <a href="ZipReader.html#comment" class="tsd-kind-property">ZipReader#comment</a> property.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4463">index.d.ts:4463</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4471">index.d.ts:4471</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="importzip"><span>import<wbr/>Zip</span><a href="#importzip" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -908,10 +910,13 @@ the filenames.</p>
 components and <code>&quot;.&quot;</code> components are ignored, so <code>&quot;a//b.txt&quot;</code>, <code>&quot;./a/b.txt&quot;</code> and <code>&quot;a/./b.txt&quot;</code> all produce
 the same <code>&quot;a/b.txt&quot;</code> entry. Filenames are normalized and validated beforehand, see
 <a href="../interfaces/GetEntriesOptions.html#normalizefilename" class="tsd-kind-method">GetEntriesOptions#normalizeFilename</a> and <a href="../interfaces/GetEntriesOptions.html#filenamevalidation" class="tsd-kind-property">GetEntriesOptions#filenameValidation</a>.</p>
-<p>The directories created that way are navigable like any other entry but are not written back when the
-tree is exported: only the directories carried by the source zip file and the ones created with
-<a href="#adddirectory" class="tsd-kind-method">ZipDirectoryEntry#addDirectory</a> are written. A zip file storing no directory entry therefore
-round-trips to a zip file storing no directory entry, instead of gaining one entry per path component.</p>
+<p>Export preserves the directory records in the source ZIP and writes directories created with
+<a href="#adddirectory" class="tsd-kind-method">ZipDirectoryEntry#addDirectory</a>. A directory inferred from a filename is navigable but
+gets its own record only when given metadata with <a href="ZipEntry.html#setoptions" class="tsd-kind-method">ZipEntry#setOptions</a>.</p>
+<p>If the import fails, including when a filter throws, the import removes the entries it added
+and restores any files, subdirectories and directory records it replaced. This also applies
+when <a href="../interfaces/ZipDirectoryEntryImportOptions.html#duplicates" class="tsd-kind-property">ZipDirectoryEntryImportOptions#duplicates</a> is set to <code>&quot;keep-last&quot;</code>. Errors thrown
+by a filter keep their original cause. <a href="../interfaces/EntryError.html#entryname" class="tsd-kind-property">EntryError#entryName</a> identifies the failing entry.</p>
 <p>Passing a <a href="ZipReader.html" class="tsd-kind-class">ZipReader</a> instance is the way to read the data of the zip file itself, e.g. its
 <a href="ZipReader.html#prependeddata" class="tsd-kind-property">ZipReader#prependedData</a> or its <a href="ZipReader.html#comment" class="tsd-kind-property">ZipReader#comment</a> property, since the instance created
 otherwise is not exposed. Its options are used as defaults for the options passed here, and it must not
@@ -920,7 +925,7 @@ have read its entries yet when it is created over a <code>ReadableStream</code> 
 its remarks and the <a href="Reader.html" class="tsd-kind-class">Reader</a> examples for reading large seekable resources with random access.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4531">index.d.ts:4531</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4543">index.d.ts:4543</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="isdescendantof"><span>is<wbr/>Descendant<wbr/>Of</span><a href="#isdescendantof" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -938,7 +943,7 @@ its remarks and the <a href="Reader.html" class="tsd-kind-class">Reader</a> exam
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">boolean</span></h4><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#isdescendantof">isDescendantOf</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4069">index.d.ts:4069</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4071">index.d.ts:4071</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="ispasswordprotected"><span>is<wbr/>Password<wbr/>Protected</span><a href="#ispasswordprotected" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -950,7 +955,7 @@ its remarks and the <a href="Reader.html" class="tsd-kind-class">Reader</a> exam
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">boolean</span></h4><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#ispasswordprotected">isPasswordProtected</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4073">index.d.ts:4073</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4075">index.d.ts:4075</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="rename"><span>rename</span><a href="#rename" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -976,7 +981,7 @@ into itself or into one of its descendants throws.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#rename">rename</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4092">index.d.ts:4092</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4094">index.d.ts:4094</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="setoptions"><span>set<wbr/>Options</span><a href="#setoptions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -998,6 +1003,10 @@ into itself or into one of its descendants throws.</p>
 from it instead of being stored. They take precedence over the options passed to
 <code>{@link ZipDirectoryEntry}#export*()</code> and over the metadata of the entry they were imported from,
 exactly like the options passed when adding an entry to the filesystem.</p>
+<p>A directory created implicitly from a path gets its own ZIP record when you give it metadata
+such as a nonempty comment, a timestamp, permissions or extra fields. Removing the last such
+option with <code>undefined</code> makes the directory implicit again. Compression settings and options
+passed to the export method alone do not create directory records.</p>
 <p>The options describing the data of an entry exported as-is, e.g.
 <a href="../interfaces/ZipWriterConstructorOptions.html#compressionmethod" class="tsd-kind-property">ZipWriterConstructorOptions#compressionMethod</a> and
 <a href="../interfaces/ZipWriterAddDataOptions.html#uncompressedsize" class="tsd-kind-property">ZipWriterAddDataOptions#uncompressedSize</a>, are ignored: they are always the ones of the
@@ -1006,7 +1015,7 @@ are ignored as well. Invalid option values are reported when the zip file is exp
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipEntry.html">ZipEntry</a>.<a href="ZipEntry.html#setoptions">setOptions</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f580fba789eb5eae54eb559267735eb2ecd4bc2d/index.d.ts#L4110">index.d.ts:4110</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L4117">index.d.ts:4117</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
