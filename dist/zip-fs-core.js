@@ -9815,6 +9815,8 @@
 	const ABORT_ERROR_NAME = "AbortError";
 	const EMPTY_RAW_PASSWORD = new Uint8Array(0);
 	const TREE_ID = Symbol();
+	const CHILD_NAMES = new WeakMap();
+	const ENTRY_NAME = Symbol();
 	const FALSE_ACCEPT_ERRORS = new Set([ERR_INVALID_CRC32, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_COMPRESSED_DATA]);
 	const DIRECTORY_METADATA_OPTIONS = [
 		"comment", "lastModDate", "rawLastModDate", "lastAccessDate", "creationDate",
@@ -9854,7 +9856,22 @@
 				fs.entries[zipEntry.id] = zipEntry;
 			}
 			if (parent) {
-				zipEntry.parent.children.push(zipEntry);
+				attach(parent, zipEntry);
+			}
+		}
+
+		get name() {
+			return this[ENTRY_NAME];
+		}
+
+		set name(name) {
+			const { parent } = this;
+			if (parent) {
+				forgetChildName(parent.children, this);
+			}
+			this[ENTRY_NAME] = name;
+			if (parent) {
+				rememberChildName(parent.children, this);
 			}
 		}
 
@@ -9897,8 +9914,7 @@
 				}
 				if (parent != zipEntry.parent) {
 					detach(zipEntry);
-					zipEntry.parent = parent;
-					parent.children.push(zipEntry);
+					attach(parent, zipEntry);
 					registerEntries(zipEntry.fs, zipEntry);
 				}
 			}
@@ -10352,8 +10368,7 @@
 					importedEntry[TREE_ID] = UNDEFINED_VALUE;
 				}
 				for (const { entry: child, parent, index } of removedEntries.reverse()) {
-					child.parent = parent;
-					parent.children.splice(index, 0, child);
+					attach(parent, child, index);
 					registerEntries(fs, child);
 				}
 				for (const [directory, data] of directoryRecords) {
@@ -10417,7 +10432,17 @@
 		}
 
 		getChildByName(name) {
-			const children = this.children;
+			const directory = this;
+			const children = directory.children;
+			// deno-lint-ignore valid-typeof
+			if (typeof name == STRING_TYPE) {
+				const child = getChildNames(children).get(name);
+				if (!child || (child.parent === directory && child.name === name)) {
+					return child;
+				}
+				CHILD_NAMES.delete(children);
+				return getChildNames(children).get(name);
+			}
 			for (let childIndex = 0; childIndex < children.length; childIndex++) {
 				const child = children[childIndex];
 				if (child.name == name) {
@@ -10493,8 +10518,7 @@
 								}
 							} else {
 								detach(entry);
-								entry.parent = destination;
-								destination.children.push(entry);
+								attach(destination, entry);
 								registerEntries(this, entry);
 							}
 						}
@@ -10798,11 +10822,47 @@
 	function detach(entry) {
 		if (entry.parent) {
 			const children = entry.parent.children;
-			const index = children.indexOf(entry);
+			const index = children.lastIndexOf(entry);
 			if (index != -1) {
 				children.splice(index, 1);
+				forgetChildName(children, entry);
 			}
 		}
+	}
+
+	function attach(parent, entry, index = parent.children.length) {
+		const { children } = parent;
+		entry.parent = parent;
+		children.splice(index, 0, entry);
+		rememberChildName(children, entry);
+	}
+
+	function forgetChildName(children, entry) {
+		const names = CHILD_NAMES.get(children);
+		if (names && names.get(entry.name) === entry) {
+			names.delete(entry.name);
+		}
+	}
+
+	function rememberChildName(children, entry) {
+		const names = CHILD_NAMES.get(children);
+		if (names && !names.has(entry.name)) {
+			names.set(entry.name, entry);
+		}
+	}
+
+	function getChildNames(children) {
+		let names = CHILD_NAMES.get(children);
+		if (!names || names.size != children.length) {
+			names = new Map();
+			for (const child of children) {
+				if (!names.has(child.name)) {
+					names.set(child.name, child);
+				}
+			}
+			CHILD_NAMES.set(children, names);
+		}
+		return names;
 	}
 
 	function forwardAbort(signal, abortController) {
@@ -10844,11 +10904,14 @@
 		let zipEntryMetadata = {};
 		let passThroughOptions = {};
 		if (child.data instanceof Entry) {
-			const passThrough = !child.directory && getPassThrough(child, options.readerOptions);
+			let passThrough = !child.directory && getPassThrough(child, options.readerOptions);
+			if (passThrough === true && !source.encrypted) {
+				passThrough = PASS_THROUGH_COMPRESSED;
+			}
 			const lastModDateOverride = childOptions.lastModDate === UNDEFINED_VALUE ? options.lastModDate : childOptions.lastModDate;
 			({ entryOptions: zipEntryMetadata, passThroughOptions } = getSourceEntryOptions(source, passThrough, lastModDateOverride));
 			if (passThrough) {
-				passThroughOptions.passThrough = true;
+				passThroughOptions.passThrough = passThrough;
 			}
 		}
 		const entryOptions = Object.assign({ lastModDate: child.defaultLastModDate }, zipEntryMetadata, options, childOptions, passThroughOptions, { directory: child.directory });

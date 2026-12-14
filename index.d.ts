@@ -4810,6 +4810,10 @@ export interface ZipDirectoryEntryImportOptions
    * Cancels listing and importing entries. Cancellation restores the previous tree and rejects
    * with the abort reason unchanged. This signal does not apply to subsequent reads of the
    * imported entries.
+   *
+   * The import does not yield to the event loop between entries. An application that must repaint
+   * its progress or handle a user's cancellation during a very large import can pass an asynchronous
+   * {@link ZipDirectoryEntryImportOptions#filter} that awaits a timer from time to time.
    */
   signal?: AbortSignal;
   /**
@@ -4960,10 +4964,9 @@ export interface ZipDirectoryEntryGetChildrenOptions {
  * {@link ERR_INVALID_PASS_THROUGH} error, unless the {@link ZipWriterAddDataOptions#uncompressedSize}
  * option of every entry holding content is known.
  *
- * Exporting entries as-is and setting the {@link ZipWriterConstructorOptions#password} option throws an
- * {@link ERR_UNSUPPORTED_ENCRYPTION_PASS_THROUGH} error, since the data of these entries is copied
- * verbatim and cannot be encrypted. Entries imported from an encrypted zip file are an exception: they
- * are exported as-is without error, and keep the password they were encrypted with.
+ * Exporting entries as-is and setting the {@link ZipWriterConstructorOptions#password} option encrypts
+ * the compressed data of the entries that were not encrypted, without recompressing it. Entries
+ * imported from an encrypted zip file are exported as-is and keep the password they were encrypted with.
  *
  * The {@link ZipWriterConstructorOptions#preventClose} option only applies when the caller owns the
  * writable, i.e. when a {@link WritableWriter} instance is passed to
@@ -5076,7 +5079,8 @@ export interface ZipDirectoryEntryExportOptions
    * The {@link ZipReaderOptions#passThrough} option set here exports the entries imported from a zip
    * file as-is, without decompressing and decrypting them, exactly as importing them with this option
    * does. Setting it to `false` overrides an import with `passThrough: true` for this export.
-   * It is ignored by the entries added to the filesystem, which are compressed as usual.
+   * When the export sets a password, the entries that were not encrypted are encrypted without being
+   * recompressed. It is ignored by the entries added to the filesystem, which are compressed as usual.
    *
    * A value which is neither an object nor unset throws an {@link ERR_INVALID_READER_OPTIONS} error.
    */

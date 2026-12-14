@@ -35,10 +35,9 @@ by the Reader instances. Exporting entries imported from a zip file as-is is don
 [ERR\_INVALID\_PASS\_THROUGH](../variables/ERR_INVALID_PASS_THROUGH.md) error, unless the [ZipWriterAddDataOptions#uncompressedSize](ZipWriterAddDataOptions.md#uncompressedsize)
 option of every entry holding content is known.
 
-Exporting entries as-is and setting the [ZipWriterConstructorOptions#password](ZipWriterConstructorOptions.md#password) option throws an
-[ERR\_UNSUPPORTED\_ENCRYPTION\_PASS\_THROUGH](../variables/ERR_UNSUPPORTED_ENCRYPTION_PASS_THROUGH.md) error, since the data of these entries is copied
-verbatim and cannot be encrypted. Entries imported from an encrypted zip file are an exception: they
-are exported as-is without error, and keep the password they were encrypted with.
+Exporting entries as-is and setting the [ZipWriterConstructorOptions#password](ZipWriterConstructorOptions.md#password) option encrypts
+the compressed data of the entries that were not encrypted, without recompressing it. Entries
+imported from an encrypted zip file are exported as-is and keep the password they were encrypted with.
 
 The [ZipWriterConstructorOptions#preventClose](ZipWriterConstructorOptions.md#preventclose) option only applies when the caller owns the
 writable, i.e. when a [WritableWriter](WritableWriter.md) instance is passed to
@@ -762,7 +761,8 @@ password used to encrypt the exported zip file instead.
 The [ZipReaderOptions#passThrough](ZipReaderOptions.md#passthrough) option set here exports the entries imported from a zip
 file as-is, without decompressing and decrypting them, exactly as importing them with this option
 does. Setting it to `false` overrides an import with `passThrough: true` for this export.
-It is ignored by the entries added to the filesystem, which are compressed as usual.
+When the export sets a password, the entries that were not encrypted are encrypted without being
+recompressed. It is ignored by the entries added to the filesystem, which are compressed as usual.
 
 A value which is neither an object nor unset throws an [ERR\_INVALID\_READER\_OPTIONS](../variables/ERR_INVALID_READER_OPTIONS.md) error.
 

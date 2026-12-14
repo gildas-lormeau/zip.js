@@ -633,6 +633,10 @@ Cancels listing and importing entries. Cancellation restores the previous tree a
 with the abort reason unchanged. This signal does not apply to subsequent reads of the
 imported entries.
 
+The import does not yield to the event loop between entries. An application that must repaint
+its progress or handle a user's cancellation during a very large import can pass an asynchronous
+[ZipDirectoryEntryImportOptions#filter](#filter) that awaits a timer from time to time.
+
 #### Overrides
 
 [`ZipReaderOptions`](ZipReaderOptions.md).[`signal`](ZipReaderOptions.md#signal)

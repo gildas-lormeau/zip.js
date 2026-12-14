@@ -2,8 +2,9 @@
 
 // A password used to be dropped silently when writing data as-is, producing an archive the caller
 // believed was encrypted: at the filesystem level, exporting a tree mixing entries imported as-is and
-// entries added normally protected the added ones only. Passing data through an already encrypted entry
-// keeps working, since the exported zip file is then encrypted as a whole.
+// entries added normally protected the added ones only. ZipWriter#add() now rejects it, while the
+// filesystem export encrypts the compressed data of the plain entries it copies. Passing data through an
+// already encrypted entry keeps working, since the exported zip file is then encrypted as a whole.
 
 import * as zip from "../zip-lib.js";
 
@@ -18,7 +19,7 @@ async function test() {
 	await emptyPasswordsKeepBeingIgnored();
 	await passwordTypeCheckedWithPassThrough();
 	await passwordAcceptedWithEncryptedData();
-	await exportRejectsPasswordWithPassThroughTree();
+	await exportEncryptsPassThroughTree();
 	await exportKeepsPasswordWithEncryptedPassThroughTree();
 	await zip.terminateWorkers();
 }
@@ -61,19 +62,18 @@ async function passwordAcceptedWithEncryptedData() {
 	}
 }
 
-async function exportRejectsPasswordWithPassThroughTree() {
+async function exportEncryptsPassThroughTree() {
 	const source = await buildFilesystemZip({});
 	for (const exportOptions of [{ password: PASSWORD }, { password: PASSWORD, readerOptions: { passThrough: true } }]) {
 		const zipFs = new zip.ZipFS();
 		await zipFs.importUint8Array(source, exportOptions.readerOptions ? {} : { passThrough: true });
 		zipFs.addText("added.txt", TEXT_CONTENT);
-		let thrownError;
-		try {
-			await zipFs.exportUint8Array(exportOptions);
-		} catch (error) {
-			thrownError = error;
+		const entries = await readEntries(await zipFs.exportUint8Array(exportOptions));
+		for (const entry of entries) {
+			if (!entry.encrypted || await entry.getData(new zip.TextWriter(), { password: PASSWORD }) != TEXT_CONTENT) {
+				throw new Error("expected " + entry.filename + " to be encrypted with " + JSON.stringify(exportOptions));
+			}
 		}
-		assertMessage(thrownError, zip.ERR_UNSUPPORTED_ENCRYPTION_PASS_THROUGH, JSON.stringify(exportOptions));
 	}
 }
 
