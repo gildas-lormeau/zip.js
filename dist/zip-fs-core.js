@@ -141,6 +141,7 @@
 	const EMPTY_UINT8_ARRAY = new Uint8Array();
 	const SYMBOL_ASYNC_DISPOSE = Symbol.asyncDispose || Symbol();
 	const GET_LOCAL_METADATA = Symbol();
+	const ENTRIES_PER_YIELD = 512;
 
 	/*
 	 Copyright (c) 2022 Gildas Lormeau. All rights reserved.
@@ -4861,11 +4862,16 @@
 
 		async* getEntriesGenerator(options = {}) {
 			const zipReader = this;
+			const signal = checkSignalOption(getOptionValue$1(zipReader, options, OPTION_SIGNAL));
+			throwIfAborted(signal);
 			let { reader } = zipReader;
 			await initStream(reader);
+			throwIfAborted(signal);
 			if (reader.size === UNDEFINED_VALUE || !reader.readUint8Array) {
-				reader = new BlobReader(await streamToBlob(reader.readable));
+				const readable = signal ? toCompatibleReadable(reader.readable).pipeThrough(new TransformStream(), { signal }) : reader.readable;
+				reader = new BlobReader(await streamToBlob(readable));
 				await initStream(reader);
+				throwIfAborted(signal);
 			}
 			if (reader.size < END_OF_CENTRAL_DIR_LENGTH) {
 				throw new Error(ERR_BAD_FORMAT);
@@ -4878,6 +4884,7 @@
 			const filenameValidation = getFilenameValidation(getOptionValue$1(zipReader, options, OPTION_FILENAME_VALIDATION), strictness);
 			const normalizeFilename = getOptionValue$1(zipReader, options, OPTION_NORMALIZE_FILENAME);
 			const { endOfDirectoryInfo, endOfDirectoryReachingEndCount } = await findEndOfCentralDirectory(reader, rejectAmbiguousEndOfDirectory, maxAppendedDataSize);
+			throwIfAborted(signal);
 			if (!endOfDirectoryInfo) {
 				if (await startsWithSplitZipSignature$1(reader)) {
 					throw new Error(ERR_SPLIT_ZIP_FILE);
@@ -4996,6 +5003,7 @@
 			let directoryArray = directoryDataOffset < reader.size ?
 				await readUint8Array(reader, directoryDataOffset, directoryDataLength) :
 				EMPTY_UINT8_ARRAY;
+			throwIfAborted(signal);
 			let directoryView = getDataView(directoryArray);
 			if (directoryDataLength) {
 				let expectedDirectoryDataOffset = centralDirectoryEndOffset - directoryDataLength;
@@ -5091,7 +5099,14 @@
 			}
 			const entryOptions = Object.assign({}, zipReader.options, options, { [OPTION_STRICTNESS]: strictness });
 			delete entryOptions[OPTION_CHECK_AMBIGUITY];
+			delete entryOptions.onprogress;
+			entryOptions[OPTION_SIGNAL] = zipReader.options[OPTION_SIGNAL];
+			throwIfAborted(signal);
 			for (let indexFile = 0; indexFile < filesLength; indexFile++) {
+				if (signal && indexFile && indexFile % ENTRIES_PER_YIELD == 0) {
+					await new Promise(resolve => setTimeout(resolve, 0));
+					throwIfAborted(signal);
+				}
 				const fileEntry = new ZipEntry$1(reader, entryOptions);
 				if (offset + CENTRAL_FILE_HEADER_LENGTH > directoryArray.length || getUint32$1(directoryView, offset) != CENTRAL_FILE_HEADER_SIGNATURE) {
 					if (indexFile == 0 && !decryptedDirectory && (zip64EndOfDirectoryVersion2 || detectEncryptedCentralDirectory(directoryView))) {
@@ -5227,7 +5242,7 @@
 					unixExternalUpper,
 					executable,
 					directory,
-					zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES && !(fileEntry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION)
+					zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES && !fileEntry.bitFlag.strongEncryption
 				});
 				const entry = new Entry(fileEntry);
 				if (fileEntry.zip64ExtraFieldMissing) {
@@ -5265,7 +5280,9 @@
 						// ignored
 					}
 				}
+				throwIfAborted(signal);
 				yield entry;
+				throwIfAborted(signal);
 			}
 			let offsetAfterSignature = offset;
 			let digitalSignature = readDigitalSignature(directoryArray.subarray(offset)) ||
@@ -5310,6 +5327,7 @@
 			if (extractAppendedData) {
 				zipReader.appendedData = appendedDataOffset < reader.size ? await readUint8Array(reader, appendedDataOffset, reader.size - appendedDataOffset) : EMPTY_UINT8_ARRAY;
 			}
+			throwIfAborted(signal);
 			return true;
 		}
 
@@ -5601,16 +5619,18 @@
 				}
 			} finally {
 				const preventClose = !ownsWritable(writer) && getOptionValue$1(zipEntry, options, OPTION_PREVENT_CLOSE);
-				if (!preventClose && writable && !writable.locked) {
+				if (writable && !writable.locked) {
 					const writableWriter = writable.getWriter();
-					if (aborted) {
-						try {
-							await writableWriter.abort(abortError);
-						} catch {
-							// the error being propagated is more relevant; ignored
+					try {
+						if (!aborted && writableWriter.desiredSize === null) {
+							await writableWriter.closed;
+						} else if (!preventClose && aborted) {
+							await writableWriter.abort(abortError).catch(() => { });
+						} else if (!preventClose) {
+							await writableWriter.close();
 						}
-					} else {
-						await writableWriter.close();
+					} finally {
+						writableWriter.releaseLock();
 					}
 				}
 			}
@@ -5823,6 +5843,7 @@
 			bitFlag: {
 				level: (rawBitFlag & BITFLAG_LEVEL) >> 1,
 				dataDescriptor: (rawBitFlag & BITFLAG_DATA_DESCRIPTOR) == BITFLAG_DATA_DESCRIPTOR,
+				strongEncryption: Boolean(rawBitFlag & BITFLAG_STRONG_ENCRYPTION),
 				languageEncodingFlag: (rawBitFlag & BITFLAG_LANG_ENCODING_FLAG) == BITFLAG_LANG_ENCODING_FLAG
 			},
 			rawLastModDate,
@@ -9920,6 +9941,10 @@
 				const reader = zipEntry.reader = createReader(zipEntry.Reader, zipEntry.data, options);
 				const dataSize = getExtractedSize(zipEntry, options) || reader.size;
 				const imported = zipEntry.data instanceof Entry;
+				if (imported && (!zipEntry.data.encrypted || getPassThrough(zipEntry, options) === true)) {
+					reader.size = dataSize;
+					return reader.getData(writer);
+				}
 				try {
 					if (imported) {
 						await initStream(writer, dataSize);
@@ -10157,8 +10182,18 @@
 			return this.importZip(new Uint8ArrayReader(array), options);
 		}
 
-		importHttpContent(url, options) {
-			return this.importZip(new HttpReader(url, options), options);
+		async importHttpContent(url, options = {}) {
+			if (!options.signal) {
+				return this.importZip(new HttpReader(url, options), options);
+			}
+			const controller = new AbortController();
+			const release = forwardAbort(checkSignalOption(options.signal), controller);
+			try {
+				const reader = new HttpReader(url, Object.assign({}, options, { signal: controller.signal }));
+				return await this.importZip(reader, options);
+			} finally {
+				release();
+			}
 		}
 
 		importReadable(readable, options) {
@@ -10188,30 +10223,38 @@
 
 		async importZip(reader, options = {}) {
 			checkTree(this.fs, this);
-			let zipReader;
-			if (reader && typeof reader.getEntries == FUNCTION_TYPE) {
-				zipReader = reader;
-				options = Object.assign({}, zipReader.options, options);
-			} else {
-				await initStream(reader);
-				zipReader = new ZipReader(reader, options);
-			}
+			const suppliedReader = reader && typeof reader.getEntries == FUNCTION_TYPE;
+			options = Object.assign({}, suppliedReader && reader.options, options);
+			const signal = checkSignalOption(options.signal);
+			throwIfAborted(signal);
+			const { onprogress } = options;
+			delete options.signal;
+			delete options.onprogress;
+			const zipReader = suppliedReader ? reader : new ZipReader(reader, options);
 			checkPassThroughValue(options.passThrough);
 			checkPasswordCandidatesOptions(options);
 			const duplicates = checkDuplicatesOption(options.duplicates);
 			const filter = checkFunctionOption(options.filter);
 			const importedEntries = [];
 			const passwordState = { known: [] };
-			const entries = await zipReader.getEntries(Object.assign({}, options, { [GET_LOCAL_METADATA]: true }));
+			const entries = await zipReader.getEntries(Object.assign({}, options, { signal, onprogress, [GET_LOCAL_METADATA]: true }));
+			throwIfAborted(signal);
 			const { fs } = this;
 			const { entryIdCounter } = fs;
 			const entriesLength = fs.entries.length;
 			const removedEntries = [];
 			const directoryRecords = new Map();
+			let visited = 0;
 			for (const entry of entries) {
 				let parent = this;
 				try {
-					if (filter && !await filter(entry)) {
+					if (signal && ++visited % ENTRIES_PER_YIELD == 0) {
+						await new Promise(resolve => setTimeout(resolve, 0));
+						throwIfAborted(signal);
+					}
+					const include = !filter || await filter(entry);
+					throwIfAborted(signal);
+					if (!include) {
 						continue;
 					}
 					const path = entry.filename.split("/").filter(pathPart => pathPart != "" && pathPart != ".");
@@ -10663,17 +10706,21 @@
 				this.options = options;
 			}
 
-			async init() {
-				const zipBlobReader = this;
-				const readerOptions = Object.assign({}, options, zipBlobReader.options);
+			getData(writer) {
+				const readerOptions = Object.assign({}, options, this.options);
 				const { checkOverlappingEntry, checkOverlappingEntryOnly } = readerOptions;
-				const data = await readEntryData(zipBlobReader.entry, Object.assign(readerOptions, {
-					passThrough: getPassThrough(options, zipBlobReader.options),
+				return readEntryData(this.entry, Object.assign(readerOptions, {
+					passThrough: getPassThrough(options, this.options),
 					checkPasswordOnly: false,
 					checkOverlappingEntry: checkOverlappingEntryOnly || checkOverlappingEntry,
 					checkOverlappingEntryOnly: false,
-					preventClose: false
-				}), passwordState);
+					preventClose: Boolean(writer && this.options.preventClose)
+				}), passwordState, writer);
+			}
+
+			async init() {
+				const zipBlobReader = this;
+				const data = await zipBlobReader.getData();
 				zipBlobReader.data = data;
 				zipBlobReader.blobReader = new BlobReader(data);
 				zipBlobReader.size = data.size;
@@ -10848,14 +10895,14 @@
 		}
 	}
 
-	async function readEntryData(entry, options, passwordState) {
+	async function readEntryData(entry, options, passwordState, writer) {
 		checkPasswordCandidatesOptions(options);
 		const { passwords, requestPassword, signal } = options;
 		options = Object.assign({}, options);
 		delete options.passwords;
 		delete options.requestPassword;
 		if (!entry.encrypted || options.passThrough || (entry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION) || (!passwords && !requestPassword)) {
-			return entry.getData(new BlobWriter(), options);
+			return entry.getData(writer || new BlobWriter(), options);
 		}
 		const tried = new Set();
 		let error;
@@ -11118,24 +11165,40 @@
 		}
 	}
 
-	function addFileSystemHandle(zipEntry, handle, options) {
+	async function addFileSystemHandle(zipEntry, handle, options) {
 		options = Object.assign({}, options);
 		const filter = checkFunctionOption(options.filter);
+		const signal = checkSignalOption(options.signal);
 		delete options.filter;
-		return addFile(zipEntry, handle, []);
+		delete options.signal;
+		const addedEntries = [];
+		try {
+			await addFile(zipEntry, handle);
+			throwIfAborted(signal);
+			return addedEntries;
+		} catch (error) {
+			if (addedEntries.length) {
+				zipEntry.fs.remove(addedEntries[0]);
+			}
+			throw error;
+		}
 
-		async function addFile(parentEntry, handle, addedEntries, parentName = "") {
+		async function addFile(parentEntry, handle, parentName = "") {
+			throwIfAborted(signal);
 			if (handle) {
 				const entryName = parentName ? parentName + "/" + handle.name : handle.name;
 				try {
 					if (handle.isFile || handle.isDirectory) {
-						handle = await transformToFileSystemhandle(handle);
+						handle = transformToFileSystemHandle(handle);
 					}
-					if (filter && !await filter(handle, entryName)) {
-						return addedEntries;
+					const include = !filter || await filter(handle, entryName);
+					throwIfAborted(signal);
+					if (!include) {
+						return;
 					}
 					if (handle.kind == "file") {
 						const file = await handle.getFile();
+						throwIfAborted(signal);
 						addedEntries.push(
 							addChild(parentEntry, file.name, {
 								Reader: function () {
@@ -11151,7 +11214,8 @@
 						const directoryEntry = parentEntry.addDirectory(handle.name, options);
 						addedEntries.push(directoryEntry);
 						for await (const childHandle of handle.values()) {
-							await addFile(directoryEntry, childHandle, addedEntries, entryName);
+							await addFile(directoryEntry, childHandle, entryName);
+							throwIfAborted(signal);
 						}
 					}
 				} catch (error) {
@@ -11165,7 +11229,6 @@
 					throw error;
 				}
 			}
-			return addedEntries;
 		}
 	}
 
@@ -11321,59 +11384,28 @@
 		}
 	}
 
-	async function transformToFileSystemhandle(entry) {
-		const handle = {
-			name: entry.name
-		};
+	function transformToFileSystemHandle(entry) {
+		const handle = { name: entry.name };
 		if (entry.isFile) {
 			handle.kind = "file";
-			handle.getFile = () =>
-				new Promise((resolve, reject) => entry.file(resolve, reject));
+			handle.getFile = () => new Promise((resolve, reject) => entry.file(resolve, reject));
 		}
 		if (entry.isDirectory) {
 			handle.kind = "directory";
-			const handles = await transformToFileSystemhandles(entry);
-			handle.values = () => handles;
+			handle.values = async function* () {
+				const reader = entry.createReader();
+				while (true) {
+					const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+					if (!children.length) {
+						return;
+					}
+					for (const child of children) {
+						yield transformToFileSystemHandle(child);
+					}
+				}
+			};
 		}
 		return handle;
-	}
-
-	async function transformToFileSystemhandles(entry) {
-		const entries = [];
-		function readEntries(directoryReader, resolve, reject) {
-			directoryReader.readEntries(async (entriesPart) => {
-				try {
-					if (!entriesPart.length) {
-						resolve(entries);
-					} else {
-						for (const entry of entriesPart) {
-							entries.push(await transformToFileSystemhandle(entry));
-						}
-						readEntries(directoryReader, resolve, reject);
-					}
-				} catch (error) {
-					reject(error);
-				}
-			}, reject);
-		}
-		await new Promise((resolve, reject) =>
-			readEntries(entry.createReader(), resolve, reject)
-		);
-		return {
-			[Symbol.iterator]() {
-				let entryIndex = 0;
-				return {
-					next() {
-						const result = {
-							value: entries[entryIndex],
-							done: entryIndex == entries.length
-						};
-						entryIndex++;
-						return result;
-					}
-				};
-			}
-		};
 	}
 
 	function resetFS(fs) {

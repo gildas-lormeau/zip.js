@@ -117,7 +117,7 @@ async function testStrongEncryption(name, encryptionAlgorithm, bitLength, compre
 	const view = new DataView(strongEncryptionData.buffer, strongEncryptionData.byteOffset, strongEncryptionData.byteLength);
 	const rawData = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
 	const error = await getDataError(entry, { password: PASSWORD });
-	return entry.encrypted && entry.zipCrypto === false && entry.compressionMethod == compressionMethod &&
+	return entry.encrypted && entry.bitFlag.strongEncryption === true && entry.zipCrypto === false && entry.compressionMethod == compressionMethod &&
 		view.getUint16(0, true) == 2 &&
 		view.getUint16(2, true) == encryptionAlgorithm &&
 		view.getUint16(4, true) == bitLength &&
@@ -144,6 +144,9 @@ async function testMixedEncryption() {
 	const zipReader = new zip.ZipReader(new zip.HttpReader(url, { preventHeadRequest: true }));
 	const entries = await zipReader.getEntries();
 	const [plainEntry, strongEntry, traditionalEntry] = entries;
+	if (plainEntry.bitFlag.strongEncryption !== false || strongEntry.bitFlag.strongEncryption !== true || traditionalEntry.bitFlag.strongEncryption !== false) {
+		throw new Error("expected the strong encryption flag only on the SES entry");
+	}
 	if (plainEntry.zipCrypto !== false || strongEntry.zipCrypto !== false || traditionalEntry.zipCrypto !== true) {
 		throw new Error("Only the traditionally encrypted entry should be identified as ZipCrypto");
 	}

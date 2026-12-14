@@ -136,7 +136,7 @@ The parent directory of the entry.
 > **reader**: `ReadableStream`\<`any`\> \| `ReadableStream`\<`any`\>[] \| [`ReadableReader`](../interfaces/ReadableReader.md) \| [`Reader`](Reader.md)\<`unknown`\>[] \| [`ReadableReader`](../interfaces/ReadableReader.md)[] \| [`Reader`](Reader.md)\<`ReaderType`\>
 
 The [Reader](Reader.md) instance used to read the content of the entry. For imported entries,
-`get*()` releases the temporary blob after each read. The reader retains its size and can
+`get*()` releases any temporary blob after each read. The reader retains its size and can
 read the entry again from the source ZIP. ZIP exports leave this property unchanged.
 
 ***
@@ -430,6 +430,10 @@ A promise resolving to a `Uint8Array` instance.
 > **getWritable**(`writable?`, `options?`): `Promise`\<`WritableStream`\<`any`\>\>
 
 Retrieves the content of the entry via a `WritableStream` instance
+
+Unencrypted imported files and raw pass-through reads stream directly to the destination.
+Discard partial output if a read fails, including a failure of the final CRC check.
+Encrypted files are buffered during decryption so a failed attempt writes no data to the destination.
 
 #### Parameters
 

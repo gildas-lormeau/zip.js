@@ -10,7 +10,7 @@ Represents the options passed to `{@link ZipDirectoryEntry}#import*()`.
 
 ## Extends
 
-- `Omit`\<[`ZipReaderConstructorOptions`](ZipReaderConstructorOptions.md), `"passThrough"`\>.[`PasswordCandidatesOptions`](PasswordCandidatesOptions.md)
+- `Omit`\<[`ZipReaderConstructorOptions`](ZipReaderConstructorOptions.md), `"passThrough"`\>.[`EntryOnprogressOptions`](EntryOnprogressOptions.md).[`PasswordCandidatesOptions`](PasswordCandidatesOptions.md)
 
 ## Extended by
 
@@ -629,16 +629,10 @@ The password used to decrypt the content of the entry (raw).
 
 > `optional` **signal?**: `AbortSignal`
 
-The `AbortSignal` instance used to cancel the decompression.
+Cancels listing and importing entries. Cancellation restores the previous tree.
+This signal does not apply to subsequent reads of the imported entries.
 
-A signal already aborted when the operation starts rejects it with [ERR\_ABORTED](../variables/ERR_ABORTED.md) as the
-reason of the `AbortError`, or with `signal.reason` when it is set, without relying on the
-`signal` option of `pipeTo` that the oldest supported engines ignore. A signal aborted while the
-entry is being read rejects the operation as well, whether its compressed data is still being
-consumed or its content still being written; on those engines, the content is written to the end
-before the operation is rejected.
-
-#### Inherited from
+#### Overrides
 
 [`ZipReaderOptions`](ZipReaderOptions.md).[`signal`](ZipReaderOptions.md#signal)
 
@@ -713,6 +707,44 @@ true
 [`WorkerConfiguration`](WorkerConfiguration.md).[`useWebWorkers`](WorkerConfiguration.md#usewebworkers)
 
 ## Methods
+
+### onprogress()?
+
+> `optional` **onprogress**(`progress`, `total`, `entry`): `void` \| `Promise`\<`void`\>
+
+The function called each time an entry is read/written.
+
+#### Parameters
+
+##### progress
+
+`number`
+
+The entry index.
+
+##### total
+
+`number`
+
+The total number of entries.
+
+##### entry
+
+[`EntryMetaData`](EntryMetaData.md)
+
+The entry being read/written.
+
+#### Returns
+
+`void` \| `Promise`\<`void`\>
+
+An empty promise or `undefined`.
+
+#### Inherited from
+
+[`EntryOnprogressOptions`](EntryOnprogressOptions.md).[`onprogress`](EntryOnprogressOptions.md#onprogress)
+
+***
 
 ### requestPassword()?
 

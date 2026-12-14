@@ -259,7 +259,8 @@ The password used to decrypt the content of the entry (raw).
 
 > `optional` **signal?**: `AbortSignal`
 
-The `AbortSignal` instance used to cancel the decompression.
+The `AbortSignal` instance used to cancel decompression. When passed to the [ZipReader](../classes/ZipReader.md)
+constructor, it also applies to entry listing.
 
 A signal already aborted when the operation starts rejects it with [ERR\_ABORTED](../variables/ERR_ABORTED.md) as the
 reason of the `AbortError`, or with `signal.reason` when it is set, without relying on the

@@ -18,8 +18,49 @@ async function test() {
 		await assertWritten(entry, chunks => ({ writable: new WritableStream({ write(chunk) { chunks.push(chunk); } }) }), "object with a writable property");
 		await checkImportedReads(await fs.exportBlob(), {});
 		await checkImportedReads(await fs.exportBlob({ password: "secret" }), { password: "secret" });
+		await checkStreaming();
 	} finally {
 		await zip.terminateWorkers();
+	}
+}
+
+async function checkStreaming() {
+	zip.configure({ chunkSize: 4096, useWebWorkers: false });
+	const source = new zip.ZipFS();
+	const bytes = new Uint8Array(512 * 1024).fill(42);
+	source.addUint8Array("file.bin", bytes);
+	const fs = new zip.ZipFS();
+	await fs.importUint8Array(await source.exportUint8Array({ level: 0 }));
+	const [entry] = fs.children;
+	let inputEnded = false, streamed = false, written = 0;
+	const writable = new WritableStream({
+		write(chunk) {
+			if (!inputEnded) {
+				streamed = true;
+			}
+			written += chunk.length;
+		}
+	});
+	const result = await entry.getWritable(writable, {
+		preventClose: true, checkCrc32: true,
+		onend() {
+			inputEnded = true;
+		}
+	});
+	if (!streamed || !inputEnded || written != bytes.length || result !== writable || writable.locked) {
+		throw new Error("expected output before the input finished and an unlocked destination");
+	}
+	await writable.getWriter().close();
+	const failure = new Error("write failed");
+	const broken = new WritableStream({ write() { throw failure; } });
+	let error;
+	try {
+		await entry.getWritable(broken, { preventClose: true });
+	} catch (caught) {
+		error = caught;
+	}
+	if (error !== failure || broken.locked) {
+		throw new Error("expected the original destination error and an unlocked stream");
 	}
 }
 

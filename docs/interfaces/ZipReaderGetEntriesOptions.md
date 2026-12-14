@@ -134,6 +134,15 @@ record is searched for, so a value smaller than the amount of data actually appe
 
 ***
 
+### signal?
+
+> `optional` **signal?**: `AbortSignal`
+
+Cancels this listing without affecting subsequent reads of the entries. Defaults to the
+signal passed to the [ZipReader](../classes/ZipReader.md) constructor.
+
+***
+
 ### strictness?
 
 > `optional` **strictness?**: `"balanced"` \| `"strict"` \| `"tolerant"`

@@ -1689,7 +1689,13 @@ export interface ZipReaderConstructorOptions
  */
 export interface ZipReaderGetEntriesOptions
   extends GetEntriesOptions,
-    EntryOnprogressOptions {}
+    EntryOnprogressOptions {
+  /**
+   * Cancels this listing without affecting subsequent reads of the entries. Defaults to the
+   * signal passed to the {@link ZipReader} constructor.
+   */
+  signal?: AbortSignal;
+}
 
 /**
  * Represents options passed to the constructor of {@link ZipReader}, {@link ZipReader#getEntries} and {@link ZipReader#getEntriesGenerator}.
@@ -2040,7 +2046,8 @@ export interface ZipReaderOptions {
    */
   rawPassword?: Uint8Array;
   /**
-   * The `AbortSignal` instance used to cancel the decompression.
+   * The `AbortSignal` instance used to cancel decompression. When passed to the {@link ZipReader}
+   * constructor, it also applies to entry listing.
    *
    * A signal already aborted when the operation starts rejects it with {@link ERR_ABORTED} as the
    * reason of the `AbortError`, or with `signal.reason` when it is set, without relying on the
@@ -2075,6 +2082,10 @@ export interface EntryBitFlag {
    * `true` if the entry data is followed by a data descriptor.
    */
   dataDescriptor: boolean;
+  /**
+   * `true` if general purpose bit 6 (PKWARE Strong Encryption) is set. This is distinct from WinZip AES.
+   */
+  strongEncryption: boolean;
   /**
    * `true` if the filename and the comment are encoded in UTF-8 (EFS).
    */
@@ -4132,7 +4143,7 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
   directory: void;
   /**
    * The {@link Reader} instance used to read the content of the entry. For imported entries,
-   * `get*()` releases the temporary blob after each read. The reader retains its size and can
+   * `get*()` releases any temporary blob after each read. The reader retains its size and can
    * read the entry again from the source ZIP. ZIP exports leave this property unchanged.
    */
   reader:
@@ -4188,6 +4199,10 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
   getUint8Array(options?: ZipFileEntryGetDataOptions): Promise<Uint8Array>;
   /**
    * Retrieves the content of the entry via a `WritableStream` instance
+   *
+   * Unencrypted imported files and raw pass-through reads stream directly to the destination.
+   * Discard partial output if a read fails, including a failure of the final CRC check.
+   * Encrypted files are buffered during decryption so a failed attempt writes no data to the destination.
    *
    * @param writable The `WritableStream` instance.
    * @param options The options.
@@ -4785,7 +4800,13 @@ export interface PasswordCandidatesOptions {
  */
 export interface ZipDirectoryEntryImportOptions
   extends Omit<ZipReaderConstructorOptions, "passThrough">,
+    EntryOnprogressOptions,
     PasswordCandidatesOptions {
+  /**
+   * Cancels listing and importing entries. Cancellation restores the previous tree.
+   * This signal does not apply to subsequent reads of the imported entries.
+   */
+  signal?: AbortSignal;
   /**
    * `true` to import the entries of the zip file as-is, without decompressing and decrypting them
    *
@@ -4858,6 +4879,11 @@ export interface ZipDirectoryEntryImportOptions
  * {@link ZipDirectoryEntry#addFileSystemEntry}.
  */
 export interface ZipDirectoryEntryAddFileSystemHandleOptions extends ZipWriterAddDataOptions {
+  /**
+   * Cancels traversal and removes the entries added by this call. The signal is not stored
+   * on the entries for later exports.
+   */
+  signal?: AbortSignal;
   /**
    * The function called for each file and directory found to decide whether it is added.
    *

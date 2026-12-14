@@ -7,6 +7,7 @@
 // was removed. A rarer race survives the fix and still orphans a port in that one test, measured
 // once in 30 suite runs, which is why it keeps the opt-out.
 export default ([
+	{ title: "Abort signal (enumeration)", script: "./test-abort-enumeration.js" },
 	{ title: "Abort signal (read)", script: "./test-abort-signal-read.js" },
 	{ title: "Abort signal (worker reuse)", script: "./test-worker-reuse-after-abort.js", features: ["pipeToSignal"] },
 	{ title: "Abort signal (write)", script: "./test-abort-signal-write.js" },

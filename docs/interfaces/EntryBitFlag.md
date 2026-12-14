@@ -31,3 +31,11 @@ Represents the parsed general purpose bit flag of an entry.
 > **level**: `number`
 
 The compression option bits.
+
+***
+
+### strongEncryption
+
+> **strongEncryption**: `boolean`
+
+`true` if general purpose bit 6 (PKWARE Strong Encryption) is set. This is distinct from WinZip AES.

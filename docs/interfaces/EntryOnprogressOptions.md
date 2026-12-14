@@ -12,6 +12,7 @@ Represents options passed to [ZipReader#getEntries](../classes/ZipReader.md#gete
 
 - [`ZipReaderGetEntriesOptions`](ZipReaderGetEntriesOptions.md)
 - [`ZipWriterCloseOptions`](ZipWriterCloseOptions.md)
+- [`ZipDirectoryEntryImportOptions`](ZipDirectoryEntryImportOptions.md)
 
 ## Methods
 

@@ -132,6 +132,7 @@ const BOOLEAN_TYPE = "boolean";
 const EMPTY_UINT8_ARRAY = new Uint8Array();
 const SYMBOL_ASYNC_DISPOSE = Symbol.asyncDispose || Symbol();
 const GET_LOCAL_METADATA = Symbol();
+const ENTRIES_PER_YIELD = 512;
 
 /*
  Copyright (c) 2022 Gildas Lormeau. All rights reserved.
@@ -4876,11 +4877,16 @@ class ZipReader {
 
 	async* getEntriesGenerator(options = {}) {
 		const zipReader = this;
+		const signal = checkSignalOption(getOptionValue$1(zipReader, options, OPTION_SIGNAL));
+		throwIfAborted(signal);
 		let { reader } = zipReader;
 		await initStream(reader);
+		throwIfAborted(signal);
 		if (reader.size === UNDEFINED_VALUE || !reader.readUint8Array) {
-			reader = new BlobReader(await streamToBlob(reader.readable));
+			const readable = signal ? toCompatibleReadable(reader.readable).pipeThrough(new TransformStream(), { signal }) : reader.readable;
+			reader = new BlobReader(await streamToBlob(readable));
 			await initStream(reader);
+			throwIfAborted(signal);
 		}
 		if (reader.size < END_OF_CENTRAL_DIR_LENGTH) {
 			throw new Error(ERR_BAD_FORMAT);
@@ -4893,6 +4899,7 @@ class ZipReader {
 		const filenameValidation = getFilenameValidation(getOptionValue$1(zipReader, options, OPTION_FILENAME_VALIDATION), strictness);
 		const normalizeFilename = getOptionValue$1(zipReader, options, OPTION_NORMALIZE_FILENAME);
 		const { endOfDirectoryInfo, endOfDirectoryReachingEndCount } = await findEndOfCentralDirectory(reader, rejectAmbiguousEndOfDirectory, maxAppendedDataSize);
+		throwIfAborted(signal);
 		if (!endOfDirectoryInfo) {
 			if (await startsWithSplitZipSignature$1(reader)) {
 				throw new Error(ERR_SPLIT_ZIP_FILE);
@@ -5011,6 +5018,7 @@ class ZipReader {
 		let directoryArray = directoryDataOffset < reader.size ?
 			await readUint8Array(reader, directoryDataOffset, directoryDataLength) :
 			EMPTY_UINT8_ARRAY;
+		throwIfAborted(signal);
 		let directoryView = getDataView(directoryArray);
 		if (directoryDataLength) {
 			let expectedDirectoryDataOffset = centralDirectoryEndOffset - directoryDataLength;
@@ -5106,7 +5114,14 @@ class ZipReader {
 		}
 		const entryOptions = Object.assign({}, zipReader.options, options, { [OPTION_STRICTNESS]: strictness });
 		delete entryOptions[OPTION_CHECK_AMBIGUITY];
+		delete entryOptions.onprogress;
+		entryOptions[OPTION_SIGNAL] = zipReader.options[OPTION_SIGNAL];
+		throwIfAborted(signal);
 		for (let indexFile = 0; indexFile < filesLength; indexFile++) {
+			if (signal && indexFile && indexFile % ENTRIES_PER_YIELD == 0) {
+				await new Promise(resolve => setTimeout(resolve, 0));
+				throwIfAborted(signal);
+			}
 			const fileEntry = new ZipEntry(reader, entryOptions);
 			if (offset + CENTRAL_FILE_HEADER_LENGTH > directoryArray.length || getUint32$1(directoryView, offset) != CENTRAL_FILE_HEADER_SIGNATURE) {
 				if (indexFile == 0 && !decryptedDirectory && (zip64EndOfDirectoryVersion2 || detectEncryptedCentralDirectory(directoryView))) {
@@ -5242,7 +5257,7 @@ class ZipReader {
 				unixExternalUpper,
 				executable,
 				directory,
-				zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES && !(fileEntry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION)
+				zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES && !fileEntry.bitFlag.strongEncryption
 			});
 			const entry = new Entry(fileEntry);
 			if (fileEntry.zip64ExtraFieldMissing) {
@@ -5280,7 +5295,9 @@ class ZipReader {
 					// ignored
 				}
 			}
+			throwIfAborted(signal);
 			yield entry;
+			throwIfAborted(signal);
 		}
 		let offsetAfterSignature = offset;
 		let digitalSignature = readDigitalSignature(directoryArray.subarray(offset)) ||
@@ -5325,6 +5342,7 @@ class ZipReader {
 		if (extractAppendedData) {
 			zipReader.appendedData = appendedDataOffset < reader.size ? await readUint8Array(reader, appendedDataOffset, reader.size - appendedDataOffset) : EMPTY_UINT8_ARRAY;
 		}
+		throwIfAborted(signal);
 		return true;
 	}
 
@@ -5616,16 +5634,18 @@ class ZipEntry {
 			}
 		} finally {
 			const preventClose = !ownsWritable(writer) && getOptionValue$1(zipEntry, options, OPTION_PREVENT_CLOSE);
-			if (!preventClose && writable && !writable.locked) {
+			if (writable && !writable.locked) {
 				const writableWriter = writable.getWriter();
-				if (aborted) {
-					try {
-						await writableWriter.abort(abortError);
-					} catch {
-						// the error being propagated is more relevant; ignored
+				try {
+					if (!aborted && writableWriter.desiredSize === null) {
+						await writableWriter.closed;
+					} else if (!preventClose && aborted) {
+						await writableWriter.abort(abortError).catch(() => { });
+					} else if (!preventClose) {
+						await writableWriter.close();
 					}
-				} else {
-					await writableWriter.close();
+				} finally {
+					writableWriter.releaseLock();
 				}
 			}
 		}
@@ -5838,6 +5858,7 @@ function readCommonHeader(directory, dataView, offset) {
 		bitFlag: {
 			level: (rawBitFlag & BITFLAG_LEVEL) >> 1,
 			dataDescriptor: (rawBitFlag & BITFLAG_DATA_DESCRIPTOR) == BITFLAG_DATA_DESCRIPTOR,
+			strongEncryption: Boolean(rawBitFlag & BITFLAG_STRONG_ENCRYPTION),
 			languageEncodingFlag: (rawBitFlag & BITFLAG_LANG_ENCODING_FLAG) == BITFLAG_LANG_ENCODING_FLAG
 		},
 		rawLastModDate,
