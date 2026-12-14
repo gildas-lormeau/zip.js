@@ -4730,7 +4730,9 @@ export class ZipDirectoryEntry extends ZipEntry {
  * The options are set when importing the zip file, in the {@link ZipDirectoryEntryExportOptions#readerOptions}
  * option of an export, and when reading one entry with `{@link ZipFileEntry}#get*()`. They apply to the
  * entries imported from a zip file only, and never to the entries read as-is with the
- * {@link ZipReaderOptions#passThrough} option, which are not decrypted.
+ * {@link ZipReaderOptions#passThrough} option, which are not decrypted. They are ignored as well for an
+ * entry using PKWARE Strong Encryption, which zip.js cannot decrypt: reading it raises an
+ * {@link ERR_UNSUPPORTED_ENCRYPTION} error without trying any password.
  */
 export interface PasswordCandidatesOptions {
   /**
@@ -4756,7 +4758,8 @@ export interface PasswordCandidatesOptions {
    * {@link ERR_INVALID_PASSWORD} error whose `cause` is the error raised by the last candidate, or an
    * {@link ERR_ENCRYPTED} error when no candidate was tried. A value of another type throws an
    * {@link ERR_INVALID_REQUEST_PASSWORD} error. The
-   * function is not called for the entries whose password is already known.
+   * function is not called for the entries whose password is already known, nor for an entry using
+   * PKWARE Strong Encryption.
    *
    * When several entries are read concurrently, e.g. by `{@link ZipDirectoryEntry}#export*()` with the
    * {@link ZipWriterConstructorOptions#bufferedWrite} option, only one call is pending at a time: the

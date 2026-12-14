@@ -36,7 +36,9 @@ the password on two bytes, so a failure of the read that follows is reported as-
 The options are set when importing the zip file, in the [ZipDirectoryEntryExportOptions#readerOptions](ZipDirectoryEntryExportOptions.md#readeroptions)
 option of an export, and when reading one entry with `{@link ZipFileEntry}#get*()`. They apply to the
 entries imported from a zip file only, and never to the entries read as-is with the
-[ZipReaderOptions#passThrough](ZipReaderOptions.md#passthrough) option, which are not decrypted.
+[ZipReaderOptions#passThrough](ZipReaderOptions.md#passthrough) option, which are not decrypted. They are ignored as well for an
+entry using PKWARE Strong Encryption, which zip.js cannot decrypt: reading it raises an
+[ERR\_UNSUPPORTED\_ENCRYPTION](../variables/ERR_UNSUPPORTED_ENCRYPTION.md) error without trying any password.
 
 ## Extended by
 
@@ -76,7 +78,8 @@ A string is tried on the entry, and the function is called again when it fails, 
 [ERR\_INVALID\_PASSWORD](../variables/ERR_INVALID_PASSWORD.md) error whose `cause` is the error raised by the last candidate, or an
 [ERR\_ENCRYPTED](../variables/ERR_ENCRYPTED.md) error when no candidate was tried. A value of another type throws an
 [ERR\_INVALID\_REQUEST\_PASSWORD](../variables/ERR_INVALID_REQUEST_PASSWORD.md) error. The
-function is not called for the entries whose password is already known.
+function is not called for the entries whose password is already known, nor for an entry using
+PKWARE Strong Encryption.
 
 When several entries are read concurrently, e.g. by `{@link ZipDirectoryEntry}#export*()` with the
 [ZipWriterConstructorOptions#bufferedWrite](ZipWriterConstructorOptions.md#bufferedwrite) option, only one call is pending at a time: the
