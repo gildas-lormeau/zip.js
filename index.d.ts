@@ -1693,6 +1693,10 @@ export interface ZipReaderGetEntriesOptions
   /**
    * Cancels this listing without affecting subsequent reads of the entries. Defaults to the
    * signal passed to the {@link ZipReader} constructor.
+   *
+   * The signal is checked between the steps of the listing, which does not yield to the event loop
+   * while it parses the central directory. An abort triggered by another task, e.g. a user action,
+   * is therefore seen once the listing waits for data or completes, not in the middle of the parsing.
    */
   signal?: AbortSignal;
 }
@@ -4803,8 +4807,9 @@ export interface ZipDirectoryEntryImportOptions
     EntryOnprogressOptions,
     PasswordCandidatesOptions {
   /**
-   * Cancels listing and importing entries. Cancellation restores the previous tree.
-   * This signal does not apply to subsequent reads of the imported entries.
+   * Cancels listing and importing entries. Cancellation restores the previous tree and rejects
+   * with the abort reason unchanged. This signal does not apply to subsequent reads of the
+   * imported entries.
    */
   signal?: AbortSignal;
   /**
@@ -4880,8 +4885,8 @@ export interface ZipDirectoryEntryImportOptions
  */
 export interface ZipDirectoryEntryAddFileSystemHandleOptions extends ZipWriterAddDataOptions {
   /**
-   * Cancels traversal and removes the entries added by this call. The signal is not stored
-   * on the entries for later exports.
+   * Cancels traversal and removes the entries added by this call, which rejects with the abort
+   * reason unchanged. The signal is not stored on the entries for later exports.
    */
   signal?: AbortSignal;
   /**

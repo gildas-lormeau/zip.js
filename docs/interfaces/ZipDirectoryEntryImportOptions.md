@@ -629,8 +629,9 @@ The password used to decrypt the content of the entry (raw).
 
 > `optional` **signal?**: `AbortSignal`
 
-Cancels listing and importing entries. Cancellation restores the previous tree.
-This signal does not apply to subsequent reads of the imported entries.
+Cancels listing and importing entries. Cancellation restores the previous tree and rejects
+with the abort reason unchanged. This signal does not apply to subsequent reads of the
+imported entries.
 
 #### Overrides
 

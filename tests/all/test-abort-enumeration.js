@@ -109,13 +109,20 @@ async function checkTraversal() {
 }
 
 async function expectAbort(operation, signal) {
+	let rejected = false, error;
 	try {
 		await operation;
-	} catch (error) {
-		if ("reason" in AbortSignal.prototype ? error === signal.reason : error.name == "AbortError") {
-			return;
-		}
+	} catch (caught) {
+		rejected = true;
+		error = caught;
+	}
+	if (!rejected) {
+		throw new Error("expected cancellation");
+	}
+	if (!("reason" in AbortSignal.prototype ? error === signal.reason : error.name == "AbortError")) {
 		throw error;
 	}
-	throw new Error("expected cancellation");
+	if (error.entryName !== undefined || error.cause !== undefined) {
+		throw new Error("the abort reason was modified");
+	}
 }

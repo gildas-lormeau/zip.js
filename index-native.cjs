@@ -135,7 +135,6 @@ const BOOLEAN_TYPE = "boolean";
 const EMPTY_UINT8_ARRAY = new Uint8Array();
 const SYMBOL_ASYNC_DISPOSE = Symbol.asyncDispose || Symbol();
 const GET_LOCAL_METADATA = Symbol();
-const ENTRIES_PER_YIELD = 512;
 
 /*
  Copyright (c) 2022 Gildas Lormeau. All rights reserved.
@@ -5099,10 +5098,6 @@ class ZipReader {
 		entryOptions[OPTION_SIGNAL] = zipReader.options[OPTION_SIGNAL];
 		throwIfAborted(signal);
 		for (let indexFile = 0; indexFile < filesLength; indexFile++) {
-			if (signal && indexFile && indexFile % ENTRIES_PER_YIELD == 0) {
-				await new Promise(resolve => setTimeout(resolve, 0));
-				throwIfAborted(signal);
-			}
 			const fileEntry = new ZipEntry$1(reader, entryOptions);
 			if (offset + CENTRAL_FILE_HEADER_LENGTH > directoryArray.length || getUint32$1(directoryView, offset) != CENTRAL_FILE_HEADER_SIGNATURE) {
 				if (indexFile == 0 && !decryptedDirectory && (zip64EndOfDirectoryVersion2 || detectEncryptedCentralDirectory(directoryView))) {
@@ -10278,14 +10273,9 @@ class ZipDirectoryEntry extends ZipEntry {
 		const entriesLength = fs.entries.length;
 		const removedEntries = [];
 		const directoryRecords = new Map();
-		let visited = 0;
 		for (const entry of entries) {
 			let parent = this;
 			try {
-				if (signal && ++visited % ENTRIES_PER_YIELD == 0) {
-					await new Promise(resolve => setTimeout(resolve, 0));
-					throwIfAborted(signal);
-				}
 				const include = !filter || await filter(entry);
 				throwIfAborted(signal);
 				if (!include) {
@@ -10364,6 +10354,9 @@ class ZipDirectoryEntry extends ZipEntry {
 				}
 			} catch (error) {
 				rollback();
+				if (isAbortError(error, signal)) {
+					throw error;
+				}
 				try {
 					if (error.cause === UNDEFINED_VALUE) {
 						error.cause = { entry };
@@ -11253,6 +11246,9 @@ async function addFileSystemHandle(zipEntry, handle, options) {
 					}
 				}
 			} catch (error) {
+				if (isAbortError(error, signal)) {
+					throw error;
+				}
 				try {
 					if (error.entryName === UNDEFINED_VALUE) {
 						error.entryName = entryName;

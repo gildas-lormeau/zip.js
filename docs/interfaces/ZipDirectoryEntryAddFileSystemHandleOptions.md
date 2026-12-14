@@ -857,8 +857,8 @@ The password used to encrypt the content of the entry (raw).
 
 > `optional` **signal?**: `AbortSignal`
 
-Cancels traversal and removes the entries added by this call. The signal is not stored
-on the entries for later exports.
+Cancels traversal and removes the entries added by this call, which rejects with the abort
+reason unchanged. The signal is not stored on the entries for later exports.
 
 #### Overrides
 

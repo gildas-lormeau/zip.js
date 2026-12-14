@@ -132,7 +132,6 @@ const BOOLEAN_TYPE = "boolean";
 const EMPTY_UINT8_ARRAY = new Uint8Array();
 const SYMBOL_ASYNC_DISPOSE = Symbol.asyncDispose || Symbol();
 const GET_LOCAL_METADATA = Symbol();
-const ENTRIES_PER_YIELD = 512;
 
 /*
  Copyright (c) 2022 Gildas Lormeau. All rights reserved.
@@ -5118,10 +5117,6 @@ class ZipReader {
 		entryOptions[OPTION_SIGNAL] = zipReader.options[OPTION_SIGNAL];
 		throwIfAborted(signal);
 		for (let indexFile = 0; indexFile < filesLength; indexFile++) {
-			if (signal && indexFile && indexFile % ENTRIES_PER_YIELD == 0) {
-				await new Promise(resolve => setTimeout(resolve, 0));
-				throwIfAborted(signal);
-			}
 			const fileEntry = new ZipEntry(reader, entryOptions);
 			if (offset + CENTRAL_FILE_HEADER_LENGTH > directoryArray.length || getUint32$1(directoryView, offset) != CENTRAL_FILE_HEADER_SIGNATURE) {
 				if (indexFile == 0 && !decryptedDirectory && (zip64EndOfDirectoryVersion2 || detectEncryptedCentralDirectory(directoryView))) {

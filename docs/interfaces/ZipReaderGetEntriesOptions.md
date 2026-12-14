@@ -141,6 +141,10 @@ record is searched for, so a value smaller than the amount of data actually appe
 Cancels this listing without affecting subsequent reads of the entries. Defaults to the
 signal passed to the [ZipReader](../classes/ZipReader.md) constructor.
 
+The signal is checked between the steps of the listing, which does not yield to the event loop
+while it parses the central directory. An abort triggered by another task, e.g. a user action,
+is therefore seen once the listing waits for data or completes, not in the middle of the parsing.
+
 ***
 
 ### strictness?
