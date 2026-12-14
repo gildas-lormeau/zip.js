@@ -43,6 +43,8 @@ async function implicitDirectoryMetadataIsExported(bufferedWrite) {
 	await assertExportedNames(fs, ["a/b/c.txt"], bufferedWrite);
 	directory.setOptions({ level: 0, directory: true, comment: "", extraField: new Map() });
 	await assertExportedNames(fs, ["a/b/c.txt"], bufferedWrite);
+	directory.setOptions({ comment: null, lastModDate: null, executable: false, msDosCompatible: false });
+	await assertExportedNames(fs, ["a/b/c.txt"], bufferedWrite);
 
 	directory.setOptions({ comment: "folder note" });
 	const ticks = [];

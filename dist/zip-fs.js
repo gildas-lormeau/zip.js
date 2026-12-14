@@ -11598,7 +11598,7 @@
 		const { options } = child;
 		return !options || !DIRECTORY_METADATA_OPTIONS.some(name => {
 			const value = options[name];
-			return value !== UNDEFINED_VALUE && value !== "" && !(value instanceof Map && !value.size);
+			return (value || value === 0) && !(value instanceof Map && !value.size);
 		});
 	}
 
