@@ -4130,8 +4130,9 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
    */
   directory: void;
   /**
-   * The {@link Reader} instance used to read the content of the entry. ZIP exports use a temporary
-   * reader for imported entries and leave this property unchanged.
+   * The {@link Reader} instance used to read the content of the entry. For imported entries,
+   * `get*()` releases the temporary blob after each read. The reader retains its size and can
+   * read the entry again from the source ZIP. ZIP exports leave this property unchanged.
    */
   reader:
     | Reader<ReaderType>
@@ -5053,6 +5054,8 @@ export interface ZipDirectoryEntryExportFileSystemHandleOptions
     PasswordCandidatesOptions {
   /**
    * `true` to write independent files concurrently instead of one after another.
+   * Up to {@link Configuration#maxWorkers} files can be open for writing at once across
+   * all directories in this export. The limit applies even when web workers are disabled.
    *
    * When an entry fails, the entries still in flight are cancelled and the ones not started yet are
    * skipped, so a failed export stops as early as it does when writing one file after another. An

@@ -16,8 +16,61 @@ async function test() {
 		const entry = fs.addText("lorem.txt", TEXT_CONTENT);
 		await assertWritten(entry, chunks => new WritableStream({ write(chunk) { chunks.push(chunk); } }), "WritableStream");
 		await assertWritten(entry, chunks => ({ writable: new WritableStream({ write(chunk) { chunks.push(chunk); } }) }), "object with a writable property");
+		await checkImportedReads(await fs.exportBlob(), {});
+		await checkImportedReads(await fs.exportBlob({ password: "secret" }), { password: "secret" });
 	} finally {
 		await zip.terminateWorkers();
+	}
+}
+
+async function checkImportedReads(blob, options) {
+	const fs = new zip.ZipFS();
+	await fs.importBlob(blob);
+	const [entry] = fs.children;
+	await entry.getWritable(new WritableStream(), options);
+	assertReleased(entry, entry.uncompressedSize);
+	const extracted = await entry.getBlob("text/plain", options);
+	assertReleased(entry, entry.uncompressedSize);
+	if (await extracted.text() != TEXT_CONTENT || await entry.getText(undefined, options) != TEXT_CONTENT) {
+		throw new Error("releasing an imported reader must preserve the result and allow another read");
+	}
+	const bytes = await entry.reader.readUint8Array(0, entry.reader.size);
+	if (new TextDecoder().decode(bytes) != TEXT_CONTENT) {
+		throw new Error("the exposed reader must remain usable after extraction");
+	}
+	await entry.getUint8Array({ passThrough: true });
+	assertReleased(entry, entry.data.compressedSize);
+
+	const failure = new Error("write failed");
+	let error;
+	try {
+		await entry.getWritable(new WritableStream({ write() { throw failure; } }), options);
+	} catch (caught) {
+		error = caught;
+	}
+	if (error !== failure) {
+		throw new Error("expected the original write failure");
+	}
+	assertReleased(entry, entry.uncompressedSize);
+
+	let started = false;
+	error = undefined;
+	try {
+		await entry.getData({
+			init() { throw failure; },
+			writable: new WritableStream()
+		}, { ...options, onstart: () => started = true });
+	} catch (caught) {
+		error = caught;
+	}
+	if (error !== failure || started || entry.reader.data) {
+		throw new Error("a failed destination initialization must not leave an extraction running");
+	}
+}
+
+function assertReleased(entry, expectedSize) {
+	if (entry.reader.size != expectedSize || entry.reader.data || entry.reader.initialized) {
+		throw new Error("the reader must retain its size and release the temporary blob");
 	}
 }
 

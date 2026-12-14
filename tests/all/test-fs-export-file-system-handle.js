@@ -26,7 +26,80 @@ async function test() {
 	await exportTreeIgnoringPreventClose({ preventClose: true, concurrent: true });
 	await refusesCompressedPassThrough({ passThrough: "compressed" });
 	await refusesCompressedPassThrough({ readerOptions: { passThrough: "compressed" } });
-	await zip.terminateWorkers();
+	try {
+		await checkExtractionLimit();
+		await checkQueuedFailure();
+	} finally {
+		await zip.terminateWorkers();
+		zip.resetConfiguration();
+	}
+}
+
+async function checkExtractionLimit() {
+	const source = new zip.ZipFS();
+	for (let index = 0; index < 8; index++) {
+		source.addText("folder" + (index % 4) + "/nested/" + index + ".txt", COMPRESSIBLE_CONTENT);
+	}
+	const fs = new zip.ZipFS();
+	await fs.importBlob(await source.exportBlob());
+	for (const [concurrent, maxWorkers] of [[false, 2], [true, 1], [true, 2]]) {
+		zip.configure({ maxWorkers });
+		let active = 0, peak = 0, completed = 0;
+		const target = {
+			async getDirectoryHandle() {
+				return target;
+			},
+			async getFileHandle() {
+				peak = Math.max(peak, ++active);
+				return {
+					async createWritable() {
+						return new WritableStream({
+							close() {
+								active--;
+								completed++;
+							}
+						});
+					}
+				};
+			}
+		};
+		await fs.exportFileSystemHandle(target, { concurrent });
+		const limit = concurrent ? maxWorkers : 1;
+		if (peak != limit || active || completed != 8) {
+			throw new Error("expected " + limit + " open files at peak, got " + peak + ", completed " + completed);
+		}
+		if (fs.getChildren({ recursive: true }).some(entry => entry.reader && entry.reader.data)) {
+			throw new Error("extraction retained a temporary blob");
+		}
+	}
+}
+
+async function checkQueuedFailure() {
+	zip.configure({ maxWorkers: 1 });
+	const fs = new zip.ZipFS();
+	fs.addText("first.txt", "first");
+	fs.addText("queued.txt", "queued");
+	fs.addText("sub/nested.txt", "nested");
+	const failure = new Error("failed to open file");
+	const opened = [];
+	const target = {
+		async getDirectoryHandle() {
+			return target;
+		},
+		async getFileHandle(name) {
+			opened.push(name);
+			throw failure;
+		}
+	};
+	let error;
+	try {
+		await fs.exportFileSystemHandle(target, { concurrent: true });
+	} catch (caught) {
+		error = caught;
+	}
+	if (error !== failure || opened.join() != "first.txt" || error.entryErrors) {
+		throw new Error("queued files were opened or masked the original failure");
+	}
 }
 
 // For this method the top level IS the reader options, so both spellings name the same option and both have

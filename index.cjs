@@ -10487,13 +10487,26 @@ class ZipFileEntry extends ZipEntry {
 			writer = new GenericWriter(writer);
 			const reader = zipEntry.reader = createReader(zipEntry.Reader, zipEntry.data, options);
 			const dataSize = getExtractedSize(zipEntry, options) || reader.size;
-			await Promise.all([initStream(reader), initStream(writer, dataSize)]);
-			const signal = checkSignalOption(options.signal);
-			const readable = createProgressReadable(zipEntry, reader, options, signal);
-			const preventClose = !ownsWritable(writer) && Boolean(options.preventClose);
-			updateReaderSize(zipEntry, reader);
-			await toCompatibleReadable(readable).pipeTo(toCompatibleWritable(writer.writable), { signal, preventClose, preventAbort: preventClose });
-			return writer.getData ? writer.getData() : writer.writable;
+			const imported = zipEntry.data instanceof Entry;
+			try {
+				if (imported) {
+					// A failing writer must not leave a pending read that recreates the blob after disposal.
+					await initStream(writer, dataSize);
+					await initStream(reader);
+				} else {
+					await Promise.all([initStream(reader), initStream(writer, dataSize)]);
+				}
+				const signal = checkSignalOption(options.signal);
+				const readable = createProgressReadable(zipEntry, reader, options, signal);
+				const preventClose = !ownsWritable(writer) && Boolean(options.preventClose);
+				updateReaderSize(zipEntry, reader);
+				await toCompatibleReadable(readable).pipeTo(toCompatibleWritable(writer.writable), { signal, preventClose, preventAbort: preventClose });
+				return writer.getData ? writer.getData() : writer.writable;
+			} finally {
+				if (imported) {
+					reader.dispose();
+				}
+			}
 		}
 	}
 
@@ -11218,12 +11231,17 @@ function getZipBlobReader(options, passwordState) {
 			super.init();
 		}
 
-		readUint8Array(index, length) {
+		async readUint8Array(index, length) {
+			// A caller can reuse the reader exposed by ZipFileEntry after getData has finished.
+			if (!this.initialized) {
+				await this.init();
+			}
 			return this.blobReader.readUint8Array(index, length);
 		}
 
 		dispose() {
 			this.data = this.blobReader = UNDEFINED_VALUE;
+			this.initialized = false;
 		}
 	};
 }
@@ -11723,6 +11741,8 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter));
 	const totalSize = getSelectedSize(selectedEntries, entry => getExtractedSize(entry, getDataOptions));
 	const exportedEntryNames = [];
+	const pendingFiles = [];
+	let availableWriters = getConfiguration().maxWorkers;
 	let exportAborted = false;
 	let writtenSize = 0;
 	try {
@@ -11775,7 +11795,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	async function exportChildren(entry, parentHandle) {
 		const children = entry.children.filter(child => selectedEntries.has(child));
 		if (options.concurrent) {
-			const results = await Promise.allSettled(children.map(child => exportChild(child, parentHandle)));
+			const results = await Promise.allSettled(children.map(child => exportConcurrentChild(child, parentHandle)));
 			const rejectedResults = results.filter(result => result.status == "rejected");
 			if (rejectedResults.length) {
 				const failedResults = rejectedResults.filter(result => !isExportAborted(result.reason));
@@ -11785,6 +11805,29 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 		} else {
 			for (const child of children) {
 				await exportChild(child, parentHandle);
+			}
+		}
+	}
+
+	async function exportConcurrentChild(child, parentHandle) {
+		// All directories share the same file limit. A directory must never hold a slot
+		// while waiting for its own children to acquire one.
+		if (child.directory) {
+			return exportChild(child, parentHandle);
+		}
+		if (availableWriters) {
+			availableWriters--;
+		} else {
+			await new Promise(resolve => pendingFiles.push(resolve));
+		}
+		try {
+			await exportChild(child, parentHandle);
+		} finally {
+			const next = pendingFiles.shift();
+			if (next) {
+				next();
+			} else {
+				availableWriters++;
 			}
 		}
 	}
