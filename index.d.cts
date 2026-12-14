@@ -4102,8 +4102,9 @@ export class ZipEntry {
    * `{@link ZipDirectoryEntry}#add*()` method, so it moves the entry into the directories it names,
    * creating them when they do not exist. Renaming an entry to the name it already has does nothing.
    * Renaming it onto an existing sibling throws an {@link ERR_ENTRY_EXISTS} error, and renaming it
-   * into itself or into one of its descendants throws. A name rejected by the
-   * `{@link ZipDirectoryEntry}#add*()` methods, e.g. one holding a `".."` component, throws an
+   * into itself or into one of its descendants throws. A name that the
+   * `{@link ZipDirectoryEntry}#add*()` methods of the parent directory reject, e.g. one holding a
+   * `".."` component, or one starting with `"C:"` when the parent is the root, throws an
    * {@link ERR_UNSAFE_FILENAME} error here too.
    *
    * @param name The new name of the entry.
