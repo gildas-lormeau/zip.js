@@ -10764,6 +10764,11 @@
 			const importedEntries = [];
 			const passwordState = { known: [] };
 			const entries = await zipReader.getEntries(options);
+			const { fs } = this;
+			const { entryIdCounter } = fs;
+			const entriesLength = fs.entries.length;
+			const removedEntries = [];
+			const directoryRecords = new Map();
 			for (const entry of entries) {
 				let parent = this;
 				try {
@@ -10782,15 +10787,15 @@
 									skippedEntry = true;
 									break;
 								} else if (duplicates == DUPLICATES_KEEP_LAST) {
-									this.fs.remove(parent);
-									parent = new ZipDirectoryEntry(this.fs, pathPart, { data: null }, previousParent);
+									removeForImport(parent);
+									parent = new ZipDirectoryEntry(fs, pathPart, { data: null }, previousParent);
 									importedEntries.push(parent);
 								} else {
 									throw new Error(ERR_DUPLICATE_IMPORTED_ENTRY);
 								}
 							}
 						} else {
-							parent = new ZipDirectoryEntry(this.fs, pathPart, { data: null }, previousParent);
+							parent = new ZipDirectoryEntry(fs, pathPart, { data: null }, previousParent);
 							importedEntries.push(parent);
 						}
 					}
@@ -10803,7 +10808,7 @@
 							if (duplicates == DUPLICATES_KEEP_FIRST) {
 								continue;
 							} else if (duplicates == DUPLICATES_KEEP_LAST) {
-								this.fs.remove(existingChild);
+								removeForImport(existingChild);
 							} else {
 								throw new Error(ERR_DUPLICATE_IMPORTED_ENTRY);
 							}
@@ -10821,28 +10826,28 @@
 							if (directoryEntry && (!directoryEntry.directory || directoryEntry.data)) {
 								if (duplicates == DUPLICATES_KEEP_FIRST) {
 									continue;
-								} else if (duplicates == DUPLICATES_KEEP_LAST) {
-									if (directoryEntry.directory) {
-										directoryEntry.data = entry;
-									} else {
-										this.fs.remove(directoryEntry);
-										directoryEntry = UNDEFINED_VALUE;
-									}
-								} else {
+								} else if (duplicates != DUPLICATES_KEEP_LAST) {
 									throw new Error(ERR_DUPLICATE_IMPORTED_ENTRY);
+								}
+								if (!directoryEntry.directory) {
+									removeForImport(directoryEntry);
+									directoryEntry = UNDEFINED_VALUE;
 								}
 							}
 							if (!directoryEntry) {
-								directoryEntry = new ZipDirectoryEntry(this.fs, name, { data: null }, parent);
+								directoryEntry = new ZipDirectoryEntry(fs, name, { data: null }, parent);
 								importedEntries.push(directoryEntry);
 							}
 						}
-						if (directoryEntry != this && !directoryEntry.data) {
+						if (directoryEntry != this) {
+							if (directoryEntry.id < entryIdCounter && !directoryRecords.has(directoryEntry)) {
+								directoryRecords.set(directoryEntry, directoryEntry.data);
+							}
 							directoryEntry.data = entry;
 						}
 					}
 				} catch (error) {
-					importedEntries.reverse().forEach(importedEntry => this.fs.remove(importedEntry));
+					rollback();
 					try {
 						error.cause = {
 							entry
@@ -10854,6 +10859,33 @@
 				}
 			}
 			return importedEntries;
+
+			function removeForImport(entry) {
+				if (entry.id < entryIdCounter) {
+					const { parent } = entry;
+					removedEntries.push({ entry, parent, index: parent.children.indexOf(entry) });
+				}
+				fs.remove(entry);
+			}
+
+			function rollback() {
+				importedEntries.reverse().forEach(importedEntry => fs.remove(importedEntry));
+				// New children were appended. Undo removals in reverse order so each saved
+				// index is valid again, even when a parent was removed after its child.
+				for (const { entry: child, parent, index } of removedEntries.reverse()) {
+					child.parent = parent;
+					parent.children.splice(index, 0, child);
+					registerEntries(fs, child);
+				}
+				for (const [directory, data] of directoryRecords) {
+					directory.data = data;
+				}
+				// Do not discard ids allocated independently while awaiting a filter.
+				if (fs.entryIdCounter == entryIdCounter + importedEntries.length) {
+					fs.entries.length = entriesLength;
+					fs.entryIdCounter = entryIdCounter;
+				}
+			}
 		}
 
 		async exportZip(writer, options = {}) {

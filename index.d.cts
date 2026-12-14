@@ -4525,6 +4525,10 @@ export class ZipDirectoryEntry extends ZipEntry {
    * {@link ZipDirectoryEntry#addDirectory}. A directory inferred from a filename is navigable but
    * gets its own record only when given metadata with {@link ZipEntry#setOptions}.
    *
+   * If the import fails, including when a filter throws, the import removes the entries it added
+   * and restores any files, subdirectories and directory records it replaced. This also applies
+   * when {@link ZipDirectoryEntryImportOptions#duplicates} is set to `"keep-last"`.
+   *
    * Passing a {@link ZipReader} instance is the way to read the data of the zip file itself, e.g. its
    * {@link ZipReader#prependedData} or its {@link ZipReader#comment} property, since the instance created
    * otherwise is not exposed. Its options are used as defaults for the options passed here, and it must not

@@ -20,6 +20,9 @@ async function test() {
 		await testDirectoryUsedAsFile();
 		await testTwoDirectoryRecords();
 		await testFailedImportKeepsPreviousContent();
+		await testFailedImportRestoresDirectoryRecords();
+		await testFailedKeepLastRestoresTree();
+		await testRollbackKeepsIndependentEntries();
 		testSlashedNamesBuildTheTree();
 		await testSlashedNamesRoundTrip();
 		testRename();
@@ -168,6 +171,108 @@ async function testFailedImportKeepsPreviousContent() {
 	await checkThrows(() => directory.importZip(new zip.Uint8ArrayReader(data)), ERR_DUPLICATE_IMPORTED_ENTRY, "the import into a directory must fail");
 	if (directory.children.length != 1 || directory.children[0].name != "kept.txt") {
 		throw new Error("a failed import must not leave partially built entries behind");
+	}
+}
+
+async function testFailedImportRestoresDirectoryRecords() {
+	const fs = new zip.ZipFS();
+	const target = fs.addDirectory("target");
+	target.addText("implicit/file.txt", FIRST_CONTENT);
+	const implicit = fs.find("target/implicit");
+	const explicit = target.addDirectory("explicit");
+	const data = await writeZip(async writer => {
+		await writer.add("implicit/", null, { directory: true, comment: SECOND_CONTENT });
+		await writer.add("explicit/", null, { directory: true, comment: SECOND_CONTENT });
+		await writer.add("implicit/file.txt", new zip.TextReader(SECOND_CONTENT));
+	});
+	await checkThrows(() => target.importUint8Array(data), ERR_DUPLICATE_IMPORTED_ENTRY, "the last entry must collide");
+	if (implicit.data !== null || explicit.data !== undefined) {
+		throw new Error("a rejected import left directory metadata behind");
+	}
+	if ((await getExportedFilenames(fs)).includes("target/implicit/")) {
+		throw new Error("a rejected import made an implicit directory explicit");
+	}
+}
+
+async function testFailedKeepLastRestoresTree() {
+	const fs = new zip.ZipFS();
+	const target = fs.addDirectory("target");
+	await target.importUint8Array(await writeZip(async writer => {
+		await writer.add("docs/", null, { directory: true, comment: FIRST_CONTENT });
+		await writer.add("docs/old.txt", new zip.TextReader(FIRST_CONTENT));
+		await writer.add("docs/deep/kept.txt", new zip.TextReader(UNRELATED_CONTENT));
+	}));
+	const docs = fs.find("target/docs");
+	const record = docs.data;
+	target.addText("file", FIRST_CONTENT);
+	target.addText("prefix", FIRST_CONTENT);
+	target.addText("sibling", UNRELATED_CONTENT);
+	const entries = fs.entries.slice();
+	const children = target.getChildren({ recursive: true });
+	const data = await writeZip(async writer => {
+		await writer.add("docs/", null, { directory: true, comment: SECOND_CONTENT });
+		await writer.add("./docs/", null, { directory: true, comment: UNRELATED_CONTENT });
+		await writer.add("docs/old.txt", new zip.TextReader(SECOND_CONTENT));
+		await writer.add("docs/new.txt", new zip.TextReader(SECOND_CONTENT));
+		await writer.add("file/", null, { directory: true });
+		await writer.add("prefix/new.txt", new zip.TextReader(SECOND_CONTENT));
+		// Replace the entire subtree after replacing one of its children.
+		await writer.add("docs", new zip.TextReader(SECOND_CONTENT));
+		await writer.add("stop", new zip.TextReader(SECOND_CONTENT));
+	});
+	const failure = new Error("filter failed");
+	let caught;
+	try {
+		await target.importUint8Array(data, {
+			duplicates: "keep-last",
+			async filter(entry) {
+				if (entry.filename == "stop") {
+					throw failure;
+				}
+				return true;
+			}
+		});
+	} catch (error) {
+		caught = error;
+	}
+	if (caught !== failure || caught.cause.entry.filename != "stop") {
+		throw new Error("rollback must preserve the filter error and identify the failing entry");
+	}
+	const restored = target.getChildren({ recursive: true });
+	if (children.length != restored.length || children.some((child, index) => restored[index] !== child)) {
+		throw new Error("rollback must restore the original entries in their original order");
+	}
+	if (fs.entries.length != entries.length || entries.some((entry, id) => fs.getById(id) !== entry)) {
+		throw new Error("rollback must restore the entry index including descendants");
+	}
+	if (docs.data !== record || docs.parent !== target || fs.find("target/docs/old.txt").parent !== docs ||
+		await fs.find("target/docs/old.txt").getText() != FIRST_CONTENT || await fs.find("target/file").getText() != FIRST_CONTENT) {
+		throw new Error("rollback must restore directory metadata, parent links and file contents");
+	}
+	if (target.addText("next", FIRST_CONTENT).id != entries.length) {
+		throw new Error("the failed import consumed entry ids");
+	}
+}
+
+async function testRollbackKeepsIndependentEntries() {
+	const fs = new zip.ZipFS();
+	const target = fs.addDirectory("target");
+	const data = await writeZip(async writer => {
+		await writer.add("added", new zip.TextReader(FIRST_CONTENT));
+		await writer.add("stop", new zip.TextReader(SECOND_CONTENT));
+	});
+	let independent;
+	await checkThrows(() => target.importUint8Array(data, {
+		filter(entry) {
+			if (entry.filename == "stop") {
+				independent = fs.addText("outside", UNRELATED_CONTENT);
+				throw new Error("stop");
+			}
+			return true;
+		}
+	}), "stop", "the filter must stop the import");
+	if (target.children.length || fs.getById(independent.id) !== independent || fs.addDirectory("next").id <= independent.id) {
+		throw new Error("rollback must preserve ids allocated outside the import");
 	}
 }
 
