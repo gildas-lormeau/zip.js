@@ -11442,7 +11442,7 @@ async function readEntryData(entry, options, passwordState) {
 	options = Object.assign({}, options);
 	delete options.passwords;
 	delete options.requestPassword;
-	if (!entry.encrypted || options.passThrough || (!passwords && !requestPassword)) {
+	if (!entry.encrypted || options.passThrough || (entry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION) || (!passwords && !requestPassword)) {
 		return entry.getData(new BlobWriter(), options);
 	}
 	const tried = new Set();

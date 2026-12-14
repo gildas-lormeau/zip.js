@@ -43,6 +43,7 @@ async function test() {
 	testOK = testOK && await testStrongEncryption("lorem-secure-deflate64.zip", 0x6610, 256, 9);
 	testOK = testOK && await testCertificateEncryption();
 	testOK = testOK && await testMixedEncryption();
+	await testStrongEncryptionPassword();
 	await testStrongEncryptionPassThrough();
 	for (const name of ["lorem-secure-full.zip", "lorem-secure-full-utf8.zip", "lorem-secure-full-small.zip",
 		"lorem-secure-full-multi.zip", "lorem-secure-cert-full.zip", "lorem-secure-signed-full.zip"]) {
@@ -156,6 +157,23 @@ async function testMixedEncryption() {
 		Boolean(error) && error.message == zip.ERR_UNSUPPORTED_ENCRYPTION;
 }
 
+async function testStrongEncryptionPassword() {
+	const url = new URL("../data/lorem-secure.zip", import.meta.url).href;
+	const fs = new zip.ZipFS();
+	await fs.importHttpContent(url, { preventHeadRequest: true });
+	const entry = fs.find("lorem.txt");
+	const requestPassword = () => {
+		throw new Error("requestPassword called for a strong encryption entry");
+	};
+	await expectUnsupportedEncryption(() => entry.getUint8Array({ requestPassword }));
+	await expectUnsupportedEncryption(() => entry.getUint8Array({ passwords: [] }));
+	await expectUnsupportedEncryption(() => fs.exportUint8Array({ readerOptions: { requestPassword } }));
+	const rawData = await entry.getUint8Array({ passThrough: true, requestPassword });
+	if (rawData.length != entry.data.compressedSize) {
+		throw new Error("unexpected raw data size for a strong encryption entry");
+	}
+}
+
 async function testStrongEncryptionPassThrough() {
 	const entry = await getFirstEntry("lorem-secure.zip");
 	const rawData = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
@@ -182,7 +200,7 @@ async function expectUnsupportedEncryption(operation) {
 		}
 		throw error;
 	}
-	throw new Error("expected strong encryption pass-through to be rejected");
+	throw new Error("expected unsupported encryption error");
 }
 
 async function testEncryptedDirectory(name) {
