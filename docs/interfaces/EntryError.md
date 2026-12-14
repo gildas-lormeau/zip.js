@@ -62,7 +62,8 @@ The id of the related [ZipEntry](../classes/ZipEntry.md) (filesystem API).
 
 > `optional` **entryName?**: `string`
 
-The name of the related [ZipEntry](../classes/ZipEntry.md), or of the related `FileSystemHandle` when importing
+The filename of the ZIP entry whose import failed, the name of the related [ZipEntry](../classes/ZipEntry.md),
+or the name of the related `FileSystemHandle` when importing
 one (filesystem API), relative to the exported entry or to the parent of the handle. Set by the
 export methods, [ZipDirectoryEntry#addFileSystemHandle](../classes/ZipDirectoryEntry.md#addfilesystemhandle) and
 [ZipDirectoryEntry#exportFileSystemHandle](../classes/ZipDirectoryEntry.md#exportfilesystemhandle), which rethrow the original error rather than

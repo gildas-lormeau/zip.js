@@ -5217,7 +5217,6 @@
 				}
 				if (options[GET_LOCAL_METADATA] && !directory) {
 					entry[GET_LOCAL_METADATA] = async options => {
-						// Size prediction must not change the entry or start reading its content.
 						const metadata = Object.create(entry);
 						await readLocalHeader(fileEntry, metadata, options);
 						return metadata;
@@ -7216,7 +7215,6 @@
 				compressionMethod
 			});
 			if (passThrough !== PASS_THROUGH_COMPRESSED) {
-				// Rebuilding the headers would identify strong encryption ciphertext as WinZip AES.
 				if (encrypted && (entry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION)) {
 					throw new Error(ERR_UNSUPPORTED_ENCRYPTION);
 				}

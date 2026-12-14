@@ -12,5 +12,6 @@ Invalid signal error
 
 ## Remarks
 
-Thrown when the `signal` option is not an `AbortSignal`. Any object exposing `addEventListener()` and a boolean `aborted`
-property is accepted, so a signal coming from another realm keeps working.
+Thrown when the `signal` option is not an `AbortSignal`. The check accepts signals from other realms
+by checking for `addEventListener()` and a boolean `aborted` property. A signal that has not yet
+been aborted must also expose `removeEventListener()` so listeners can be released.

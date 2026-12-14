@@ -135,7 +135,9 @@ The parent directory of the entry.
 
 > **reader**: `ReadableStream`\<`any`\> \| `ReadableStream`\<`any`\>[] \| [`ReadableReader`](../interfaces/ReadableReader.md) \| [`Reader`](Reader.md)\<`unknown`\>[] \| [`ReadableReader`](../interfaces/ReadableReader.md)[] \| [`Reader`](Reader.md)\<`ReaderType`\>
 
-The [Reader](Reader.md) instance used to read the content of the entry.
+The [Reader](Reader.md) instance used to read the content of the entry. For imported entries,
+`get*()` releases the temporary blob after each read. The reader retains its size and can
+read the entry again from the source ZIP. ZIP exports leave this property unchanged.
 
 ***
 
@@ -149,7 +151,8 @@ The uncompressed size of the content.
 
 It is the size of the raw compressed content when the entry has been imported with the
 `passThrough` option set to `true`, since the entry holds the compressed data in that case. The
-uncompressed size of the original entry remains available in [ZipEntry#data](ZipEntry.md#data).
+uncompressed size of the original entry remains available in [ZipEntry#data](ZipEntry.md#data). Overriding
+`passThrough` for a read or export leaves the size established at import unchanged.
 
 It is updated by the `{@link ZipFileEntry}#replace*()` methods, and it is `0` for an entry holding
 a `ReadableStream` instance, whose size is only known once the entry has been read.
@@ -652,6 +655,11 @@ The options are merged into [ZipEntry#options](ZipEntry.md#options), and an opti
 from it instead of being stored. They take precedence over the options passed to
 `{@link ZipDirectoryEntry}#export*()` and over the metadata of the entry they were imported from,
 exactly like the options passed when adding an entry to the filesystem.
+
+A directory created implicitly from a path gets its own ZIP record when you give it metadata
+such as a nonempty comment, a timestamp, permissions or extra fields. Removing the last such
+option with `undefined` makes the directory implicit again. Compression settings and options
+passed to the export method alone do not create directory records.
 
 The options describing the data of an entry exported as-is, e.g.
 [ZipWriterConstructorOptions#compressionMethod](../interfaces/ZipWriterConstructorOptions.md#compressionmethod) and

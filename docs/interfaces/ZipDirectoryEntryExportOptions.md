@@ -18,6 +18,12 @@ the options describing the data of the entries exported as-is, e.g.
 [ZipWriterConstructorOptions#compressionMethod](ZipWriterConstructorOptions.md#compressionmethod) and
 [ZipWriterAddDataOptions#uncompressedSize](ZipWriterAddDataOptions.md#uncompressedsize), are always the ones of the original entries.
 
+The writer reads imported ZIP entries as it processes them. Each active entry is read into a
+temporary blob that the export releases once the writer finishes with that entry. With
+`bufferedWrite: false` entries are processed one at a time. Parallel writes are limited by
+[Configuration#maxWorkers](Configuration.md#maxworkers). A read error can therefore occur after earlier entries have
+reached the output. A caller-supplied [ZipWriter](../classes/ZipWriter.md) retains completed entries on failure.
+
 The [ZipWriterConstructorOptions#password](ZipWriterConstructorOptions.md#password) option encrypts the exported zip file. It never
 decrypts the entries being exported: the password of an entry imported from an encrypted zip file
 must be passed in the [ZipDirectoryEntryExportOptions#readerOptions](#readeroptions) option instead.
@@ -755,7 +761,8 @@ password used to encrypt the exported zip file instead.
 
 The [ZipReaderOptions#passThrough](ZipReaderOptions.md#passthrough) option set here exports the entries imported from a zip
 file as-is, without decompressing and decrypting them, exactly as importing them with this option
-does. It is ignored by the entries added to the filesystem, which are compressed as usual.
+does. Setting it to `false` overrides an import with `passThrough: true` for this export.
+It is ignored by the entries added to the filesystem, which are compressed as usual.
 
 A value which is neither an object nor unset throws an [ERR\_INVALID\_READER\_OPTIONS](../variables/ERR_INVALID_READER_OPTIONS.md) error.
 

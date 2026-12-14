@@ -776,7 +776,9 @@ Unlike [ZipFS#entries](#entries), the directory itself is not included and remov
 > **getExportedSize**(`options?`): `Promise`\<`number`\>
 
 Computes the exact size in bytes of the zip file that `export*()` would produce for the entry
-and its descendants, without reading or compressing any data.
+and its descendants, without reading or compressing file contents. For files imported from
+a ZIP, the calculation may read local headers to account for timestamps and Unix ownership
+fields missing from the central directory. Remote archives may require extra range requests.
 
 Pass the same options object that will be passed to the export method, otherwise the result
 will not match. The computation assumes the export creates the writer, where `bufferedWrite`
@@ -815,9 +817,9 @@ entry, and when the archive exceeds 4GB and the order could change the result, s
 offsets recorded in the central directory are then extended to 64 bits. Entries of equal size
 put the same entries past 4GB whatever the order, so they stay determinable unless they differ
 in whether they already carry a zip64 field, which changes the cost of crossing that boundary.
-Passing `bufferedWrite: false` makes both determinable again, as does exporting a tree holding no
-directory that was added explicitly and has children: the directories a name holding `"/"` creates are
-exempt, so `addText("a/b.txt", text)` stays determinable, while `addDirectory("a")` followed by two
+Passing `bufferedWrite: false` makes both determinable again, as does exporting a tree where no
+directory written to the ZIP has children. Implicit directories without metadata are exempt,
+so `addText("a/b.txt", text)` stays determinable, while `addDirectory("a")` followed by two
 `addText` calls on it does not. It is thrown as well when
 `signCentralDirectory` is set, the length of the signature being unknown until it is computed.
 
@@ -1070,10 +1072,14 @@ components and `"."` components are ignored, so `"a//b.txt"`, `"./a/b.txt"` and 
 the same `"a/b.txt"` entry. Filenames are normalized and validated beforehand, see
 [GetEntriesOptions#normalizeFilename](../interfaces/GetEntriesOptions.md#normalizefilename) and [GetEntriesOptions#filenameValidation](../interfaces/GetEntriesOptions.md#filenamevalidation).
 
-The directories created that way are navigable like any other entry but are not written back when the
-tree is exported: only the directories carried by the source zip file and the ones created with
-[ZipDirectoryEntry#addDirectory](ZipDirectoryEntry.md#adddirectory) are written. A zip file storing no directory entry therefore
-round-trips to a zip file storing no directory entry, instead of gaining one entry per path component.
+Export preserves the directory records in the source ZIP and writes directories created with
+[ZipDirectoryEntry#addDirectory](ZipDirectoryEntry.md#adddirectory). A directory inferred from a filename is navigable but
+gets its own record only when given metadata with [ZipEntry#setOptions](ZipEntry.md#setoptions).
+
+If the import fails, including when a filter throws, the import removes the entries it added
+and restores any files, subdirectories and directory records it replaced. This also applies
+when [ZipDirectoryEntryImportOptions#duplicates](../interfaces/ZipDirectoryEntryImportOptions.md#duplicates) is set to `"keep-last"`. Errors thrown
+by a filter keep their original cause. [EntryError#entryName](../interfaces/EntryError.md#entryname) identifies the failing entry.
 
 Passing a [ZipReader](ZipReader.md) instance is the way to read the data of the zip file itself, e.g. its
 [ZipReader#prependedData](ZipReader.md#prependeddata) or its [ZipReader#comment](ZipReader.md#comment) property, since the instance created
@@ -1129,13 +1135,19 @@ The [ZipDirectoryEntry](ZipDirectoryEntry.md) instance.
 
 `void`
 
+#### Throws
+
+[ERR\_INVALID\_FS\_ENTRY](../variables/ERR_INVALID_FS_ENTRY.md) if either entry belongs to a different filesystem,
+a previous root or a rolled-back import.
+
 ***
 
 ### remove()
 
 > **remove**(`entry`): `void`
 
-Removes a [ZipEntry](ZipEntry.md) instance and its children
+Removes a [ZipEntry](ZipEntry.md) instance and its children. Entries from a different filesystem,
+a previous root or a rolled-back import are ignored.
 
 #### Parameters
 

@@ -89,7 +89,8 @@ The uncompressed size of the content.
 
 It is the size of the raw compressed content when the entry has been imported with the
 `passThrough` option set to `true`, since the entry holds the compressed data in that case. The
-uncompressed size of the original entry remains available in [ZipEntry#data](#data).
+uncompressed size of the original entry remains available in [ZipEntry#data](#data). Overriding
+`passThrough` for a read or export leaves the size established at import unchanged.
 
 It is updated by the `{@link ZipFileEntry}#replace*()` methods, and it is `0` for an entry holding
 a `ReadableStream` instance, whose size is only known once the entry has been read.
@@ -252,6 +253,11 @@ The options are merged into [ZipEntry#options](#options), and an option set to `
 from it instead of being stored. They take precedence over the options passed to
 `{@link ZipDirectoryEntry}#export*()` and over the metadata of the entry they were imported from,
 exactly like the options passed when adding an entry to the filesystem.
+
+A directory created implicitly from a path gets its own ZIP record when you give it metadata
+such as a nonempty comment, a timestamp, permissions or extra fields. Removing the last such
+option with `undefined` makes the directory implicit again. Compression settings and options
+passed to the export method alone do not create directory records.
 
 The options describing the data of an entry exported as-is, e.g.
 [ZipWriterConstructorOptions#compressionMethod](../interfaces/ZipWriterConstructorOptions.md#compressionmethod) and

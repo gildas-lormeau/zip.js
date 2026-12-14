@@ -5237,7 +5237,6 @@
 				}
 				if (options[GET_LOCAL_METADATA] && !directory) {
 					entry[GET_LOCAL_METADATA] = async options => {
-						// Size prediction must not change the entry or start reading its content.
 						const metadata = Object.create(entry);
 						await readLocalHeader(fileEntry, metadata, options);
 						return metadata;
@@ -7236,7 +7235,6 @@
 				compressionMethod
 			});
 			if (passThrough !== PASS_THROUGH_COMPRESSED) {
-				// Rebuilding the headers would identify strong encryption ciphertext as WinZip AES.
 				if (encrypted && (entry.rawBitFlag & BITFLAG_STRONG_ENCRYPTION)) {
 					throw new Error(ERR_UNSUPPORTED_ENCRYPTION);
 				}
@@ -9840,7 +9838,6 @@
 	const ERR_ABORT_EXPORT = "zipjs-abort-export";
 	const ABORT_ERROR_NAME = "AbortError";
 	const EMPTY_RAW_PASSWORD = new Uint8Array(0);
-	// Clones can be detached and ids can be reused after an import.
 	const TREE_ID = Symbol();
 	const FALSE_ACCEPT_ERRORS = new Set([ERR_INVALID_CRC32, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_COMPRESSED_DATA]);
 	const DIRECTORY_METADATA_OPTIONS = [
@@ -9965,7 +9962,6 @@
 				const imported = zipEntry.data instanceof Entry;
 				try {
 					if (imported) {
-						// A failing writer must not leave a pending read that recreates the blob after disposal.
 						await initStream(writer, dataSize);
 						await initStream(reader);
 					} else {
@@ -10359,8 +10355,6 @@
 					fs.remove(importedEntry);
 					importedEntry[TREE_ID] = UNDEFINED_VALUE;
 				}
-				// New children were appended. Undo removals in reverse order so each saved
-				// index is valid again, even when a parent was removed after its child.
 				for (const { entry: child, parent, index } of removedEntries.reverse()) {
 					child.parent = parent;
 					parent.children.splice(index, 0, child);
@@ -10369,7 +10363,6 @@
 				for (const [directory, data] of directoryRecords) {
 					directory.data = data;
 				}
-				// Do not discard ids allocated independently while awaiting a filter.
 				if (fs.entryIdCounter == entryIdCounter + importedEntries.length) {
 					fs.entries.length = entriesLength;
 					fs.entryIdCounter = entryIdCounter;
@@ -10672,7 +10665,6 @@
 	}
 
 	function updateReaderSize(entry, reader) {
-		// A temporary pass-through override changes the bytes read, not the size established at import.
 		if (!(entry.data instanceof Entry) && reader.size !== UNDEFINED_VALUE) {
 			entry.uncompressedSize = reader.size;
 			entry.undeterminedSize = false;
@@ -10729,7 +10721,6 @@
 			}
 
 			async readUint8Array(index, length) {
-				// A caller can reuse the reader exposed by ZipFileEntry after getData has finished.
 				if (!this.initialized) {
 					await this.init();
 				}
@@ -10772,7 +10763,6 @@
 	}
 
 	async function initReaders(entry, selectedEntries, options) {
-		// Imported entries already carry both sizes. Defer those reads until a write slot is available.
 		const fileEntries = Array.from(selectedEntries).filter(child => !child.directory && !(child.data instanceof Entry));
 		const readers = new Map();
 		await Promise.all(fileEntries.map(async child => {
@@ -11051,7 +11041,6 @@
 		if (!child.directory || child.data !== null) {
 			return false;
 		}
-		// Only metadata set on the directory itself needs a record. Clearing it restores the original path.
 		const { options } = child;
 		return !options || !DIRECTORY_METADATA_OPTIONS.some(name => {
 			const value = options[name];
@@ -11118,8 +11107,6 @@
 			const previousSubmission = lastSubmission;
 			let submit, release;
 			if (options.bufferedWrite) {
-				// Reserve the submission order before awaiting a slot. The slot stays occupied
-				// through the write, so finished reads cannot accumulate behind a slow writer.
 				lastSubmission = new Promise(resolve => submit = resolve);
 				const available = pendingReaders.length >= maxWorkers && pendingReaders.shift();
 				pendingReaders.push(new Promise(resolve => release = resolve));
@@ -11131,7 +11118,6 @@
 			try {
 				throwIfAborted(options.signal);
 				reader = createReader(child.Reader, child.data, options.readerOptions);
-				// Read before resolving writer options: local headers can supply dates and Unix ids.
 				await initEntryReader(reader, child, selectedEntry);
 				if (previousSubmission) {
 					await previousSubmission;
@@ -11147,7 +11133,6 @@
 					reader.dispose();
 				}
 				if (submit) {
-					// Skip a failed read without letting later entries overtake its predecessor.
 					submit(previousSubmission);
 				}
 				if (release) {
@@ -11305,8 +11290,6 @@
 		}
 
 		async function exportConcurrentChild(child, parentHandle) {
-			// All directories share the same file limit. A directory must never hold a slot
-			// while waiting for its own children to acquire one.
 			if (child.directory) {
 				return exportChild(child, parentHandle);
 			}
@@ -11348,7 +11331,6 @@
 						await abortWritable(writable, error);
 						throw exportAborted ? new Error(ERR_ABORT_EXPORT) : error;
 					} finally {
-						// A rejected write errors the wrapper without calling its close or abort hook.
 						writer.releaseLock();
 					}
 					exportedEntryNames.push(child.getRelativeName(zipEntry));

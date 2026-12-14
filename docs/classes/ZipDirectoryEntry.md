@@ -14,8 +14,7 @@ The `name` passed to an `{@link ZipDirectoryEntry}#add*()` method is split into 
 components, exactly like the filename of an imported entry, so `addText("a/b.txt", text)` adds
 `"b.txt"` to the `"a"` directory and creates that directory when it does not exist. Empty
 components and `"."` components are ignored. The directories created that way are navigable like
-any other entry but are not written when the tree is exported, so the zip file holds the same
-entries whichever way the path was built.
+any other entry. They are omitted from the ZIP unless given metadata with [ZipEntry#setOptions](ZipEntry.md#setoptions).
 
 ## Extends
 
@@ -133,7 +132,8 @@ The uncompressed size of the content.
 
 It is the size of the raw compressed content when the entry has been imported with the
 `passThrough` option set to `true`, since the entry holds the compressed data in that case. The
-uncompressed size of the original entry remains available in [ZipEntry#data](ZipEntry.md#data).
+uncompressed size of the original entry remains available in [ZipEntry#data](ZipEntry.md#data). Overriding
+`passThrough` for a read or export leaves the size established at import unchanged.
 
 It is updated by the `{@link ZipFileEntry}#replace*()` methods, and it is `0` for an entry holding
 a `ReadableStream` instance, whose size is only known once the entry has been read.
@@ -778,7 +778,9 @@ Unlike [ZipFS#entries](ZipFS.md#entries), the directory itself is not included a
 > **getExportedSize**(`options?`): `Promise`\<`number`\>
 
 Computes the exact size in bytes of the zip file that `export*()` would produce for the entry
-and its descendants, without reading or compressing any data.
+and its descendants, without reading or compressing file contents. For files imported from
+a ZIP, the calculation may read local headers to account for timestamps and Unix ownership
+fields missing from the central directory. Remote archives may require extra range requests.
 
 Pass the same options object that will be passed to the export method, otherwise the result
 will not match. The computation assumes the export creates the writer, where `bufferedWrite`
@@ -817,9 +819,9 @@ entry, and when the archive exceeds 4GB and the order could change the result, s
 offsets recorded in the central directory are then extended to 64 bits. Entries of equal size
 put the same entries past 4GB whatever the order, so they stay determinable unless they differ
 in whether they already carry a zip64 field, which changes the cost of crossing that boundary.
-Passing `bufferedWrite: false` makes both determinable again, as does exporting a tree holding no
-directory that was added explicitly and has children: the directories a name holding `"/"` creates are
-exempt, so `addText("a/b.txt", text)` stays determinable, while `addDirectory("a")` followed by two
+Passing `bufferedWrite: false` makes both determinable again, as does exporting a tree where no
+directory written to the ZIP has children. Implicit directories without metadata are exempt,
+so `addText("a/b.txt", text)` stays determinable, while `addDirectory("a")` followed by two
 `addText` calls on it does not. It is thrown as well when
 `signCentralDirectory` is set, the length of the signature being unknown until it is computed.
 
@@ -1086,10 +1088,14 @@ components and `"."` components are ignored, so `"a//b.txt"`, `"./a/b.txt"` and 
 the same `"a/b.txt"` entry. Filenames are normalized and validated beforehand, see
 [GetEntriesOptions#normalizeFilename](../interfaces/GetEntriesOptions.md#normalizefilename) and [GetEntriesOptions#filenameValidation](../interfaces/GetEntriesOptions.md#filenamevalidation).
 
-The directories created that way are navigable like any other entry but are not written back when the
-tree is exported: only the directories carried by the source zip file and the ones created with
-[ZipDirectoryEntry#addDirectory](#adddirectory) are written. A zip file storing no directory entry therefore
-round-trips to a zip file storing no directory entry, instead of gaining one entry per path component.
+Export preserves the directory records in the source ZIP and writes directories created with
+[ZipDirectoryEntry#addDirectory](#adddirectory). A directory inferred from a filename is navigable but
+gets its own record only when given metadata with [ZipEntry#setOptions](ZipEntry.md#setoptions).
+
+If the import fails, including when a filter throws, the import removes the entries it added
+and restores any files, subdirectories and directory records it replaced. This also applies
+when [ZipDirectoryEntryImportOptions#duplicates](../interfaces/ZipDirectoryEntryImportOptions.md#duplicates) is set to `"keep-last"`. Errors thrown
+by a filter keep their original cause. [EntryError#entryName](../interfaces/EntryError.md#entryname) identifies the failing entry.
 
 Passing a [ZipReader](ZipReader.md) instance is the way to read the data of the zip file itself, e.g. its
 [ZipReader#prependedData](ZipReader.md#prependeddata) or its [ZipReader#comment](ZipReader.md#comment) property, since the instance created
@@ -1197,6 +1203,11 @@ The options are merged into [ZipEntry#options](ZipEntry.md#options), and an opti
 from it instead of being stored. They take precedence over the options passed to
 `{@link ZipDirectoryEntry}#export*()` and over the metadata of the entry they were imported from,
 exactly like the options passed when adding an entry to the filesystem.
+
+A directory created implicitly from a path gets its own ZIP record when you give it metadata
+such as a nonempty comment, a timestamp, permissions or extra fields. Removing the last such
+option with `undefined` makes the directory implicit again. Compression settings and options
+passed to the export method alone do not create directory records.
 
 The options describing the data of an entry exported as-is, e.g.
 [ZipWriterConstructorOptions#compressionMethod](../interfaces/ZipWriterConstructorOptions.md#compressionmethod) and
