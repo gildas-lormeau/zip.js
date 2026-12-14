@@ -131,6 +131,7 @@ const BOOLEAN_TYPE = "boolean";
 
 const EMPTY_UINT8_ARRAY = new Uint8Array();
 const SYMBOL_ASYNC_DISPOSE = Symbol.asyncDispose || Symbol();
+const GET_LOCAL_METADATA = Symbol();
 
 /*
  Copyright (c) 2022 Gildas Lormeau. All rights reserved.
@@ -236,7 +237,8 @@ function checkReaderOptionsObject(readerOptions) {
 }
 
 function checkSignalOption(signal) {
-	if (signal && (typeof signal.addEventListener != FUNCTION_TYPE || typeof signal.aborted != BOOLEAN_TYPE)) {
+	if (signal && (typeof signal.addEventListener != FUNCTION_TYPE || typeof signal.aborted != BOOLEAN_TYPE ||
+		(!signal.aborted && typeof signal.removeEventListener != FUNCTION_TYPE))) {
 		throw new Error(ERR_INVALID_SIGNAL);
 	}
 	return signal || UNDEFINED_VALUE;
@@ -5246,6 +5248,14 @@ class ZipReader {
 			if (fileEntry.zip64ExtraFieldMissing) {
 				zipReader.entriesMissingZip64ExtraField.add(entry);
 			}
+			if (options[GET_LOCAL_METADATA] && !directory) {
+				entry[GET_LOCAL_METADATA] = async options => {
+					// Size prediction must not change the entry or start reading its content.
+					const metadata = Object.create(entry);
+					await readLocalHeader(fileEntry, metadata, options);
+					return metadata;
+				};
+			}
 			entry.getData = (writer, options) => fileEntry.getData(writer, entry, zipReader, options);
 			entry.arrayBuffer = async options => {
 				const writer = new TransformStream();
@@ -5462,15 +5472,10 @@ class ZipEntry {
 	async getData(writer, fileEntry, zipReader, options = {}) {
 		const zipEntry = this;
 		const { readRanges, directoryOffset } = zipReader;
-		if (zipEntry.zip64ExtraFieldMissing) {
-			throw new Error(ERR_EXTRAFIELD_ZIP64_NOT_FOUND);
-		}
 		const config = getConfiguration();
 		const {
 			reader,
 			index,
-			offset,
-			diskNumberStart,
 			extraFieldAES,
 			extraFieldZip64,
 			compressionMethod,
@@ -5484,11 +5489,6 @@ class ZipEntry {
 		const {
 			dataDescriptor
 		} = bitFlag;
-		const localDirectory = fileEntry.localDirectory = {};
-		const warnings = fileEntry.warnings = [];
-		const localHeaderOffset = getDiskOffset$1(reader, diskNumberStart) + offset;
-		const dataArray = await readUint8Array(reader, localHeaderOffset, HEADER_SIZE);
-		const dataView = getDataView(dataArray);
 		let password = getOptionValue$1(zipEntry, options, OPTION_PASSWORD);
 		let rawPassword = getOptionValue$1(zipEntry, options, OPTION_RAW_PASSWORD);
 		const passThrough = checkPassThroughOption(getOptionValue$1(zipEntry, options, OPTION_PASS_THROUGH));
@@ -5502,51 +5502,8 @@ class ZipEntry {
 				throw new Error(ERR_UNSUPPORTED_COMPRESSION);
 			}
 		}
-		if (dataArray.length < HEADER_SIZE || getUint32$1(dataView, 0) != LOCAL_FILE_HEADER_SIGNATURE) {
-			throw new Error(ERR_LOCAL_FILE_HEADER_NOT_FOUND);
-		}
-		readCommonHeader(localDirectory, dataView, 4);
-		const {
-			extraFieldLength,
-			filenameLength
-		} = localDirectory;
-		const dataOffset = localDirectory.dataOffset = localHeaderOffset + HEADER_SIZE + filenameLength + extraFieldLength;
-		const checkLocalDirectoryOption = getOptionValue$1(zipEntry, options, OPTION_CHECK_LOCAL_DIRECTORY);
-		const entryStrictness = getStrictness(options, zipEntry.options);
-		const checkLocalDirectory = getCheckLocalDirectory(checkLocalDirectoryOption, entryStrictness);
-		const checkLocalFilenameOption = getOptionValue$1(zipEntry, options, OPTION_CHECK_LOCAL_FILENAME);
-		const checkLocalFilename = getCheckLocalFilename(
-			checkLocalFilenameOption === UNDEFINED_VALUE ? checkLocalDirectoryOption : checkLocalFilenameOption, entryStrictness);
-		let rawLocalFilename = EMPTY_UINT8_ARRAY;
-		if (checkLocalFilename && (filenameLength || extraFieldLength)) {
-			const trailingDataArray = await readUint8Array(reader, localHeaderOffset + HEADER_SIZE, filenameLength + extraFieldLength);
-			rawLocalFilename = trailingDataArray.subarray(0, filenameLength);
-			localDirectory.rawExtraField = trailingDataArray.subarray(filenameLength);
-		} else {
-			localDirectory.rawExtraField = extraFieldLength ?
-				await readUint8Array(reader, localHeaderOffset + HEADER_SIZE + filenameLength, extraFieldLength) :
-				EMPTY_UINT8_ARRAY;
-		}
-		if (checkLocalFilename) {
-			localDirectory.rawFilename = rawLocalFilename;
-		}
-		if (readCommonFooter(zipEntry, localDirectory, dataView, 4, true)) {
-			addWarning(warnings, WARNING_MALFORMED_EXTRA_FIELD);
-		}
-		validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, checkLocalFilename, checkLocalDirectory ? UNDEFINED_VALUE : warnings);
-		const { lastAccessDate, creationDate, uid, gid } = localDirectory;
-		if (lastAccessDate && fileEntry.lastAccessDate === UNDEFINED_VALUE) {
-			fileEntry.lastAccessDate = lastAccessDate;
-		}
-		if (creationDate && fileEntry.creationDate === UNDEFINED_VALUE) {
-			fileEntry.creationDate = creationDate;
-		}
-		if (uid !== UNDEFINED_VALUE && fileEntry.uid === UNDEFINED_VALUE) {
-			fileEntry.uid = uid;
-		}
-		if (gid !== UNDEFINED_VALUE && fileEntry.gid === UNDEFINED_VALUE) {
-			fileEntry.gid = gid;
-		}
+		const { offset: localHeaderOffset, checkLocalDirectory, localDirectory, warnings } = await readLocalHeader(zipEntry, fileEntry, options);
+		const { dataOffset } = localDirectory;
 		const checkPasswordOnly = getOptionValue$1(zipEntry, options, OPTION_CHECK_PASSWORD_ONLY);
 		const encrypted = zipEntry.encrypted && (!passThroughEncryption || checkPasswordOnly);
 		const zipCrypto = encrypted && zipEntry.zipCrypto;
@@ -5812,6 +5769,64 @@ function getDirectoryEncryptionInfo(rawExtensibleData) {
 		});
 	}
 	return directoryEncryptionInfo;
+}
+
+async function readLocalHeader(zipEntry, fileEntry, options) {
+	if (zipEntry.zip64ExtraFieldMissing) {
+		throw new Error(ERR_EXTRAFIELD_ZIP64_NOT_FOUND);
+	}
+	const { reader, diskNumberStart, offset } = zipEntry;
+	const localDirectory = fileEntry.localDirectory = {};
+	const warnings = fileEntry.warnings = [];
+	const localHeaderOffset = getDiskOffset$1(reader, diskNumberStart) + offset;
+	const dataArray = await readUint8Array(reader, localHeaderOffset, HEADER_SIZE);
+	const dataView = getDataView(dataArray);
+	if (dataArray.length < HEADER_SIZE || getUint32$1(dataView, 0) != LOCAL_FILE_HEADER_SIGNATURE) {
+		throw new Error(ERR_LOCAL_FILE_HEADER_NOT_FOUND);
+	}
+	readCommonHeader(localDirectory, dataView, 4);
+	const {
+		extraFieldLength,
+		filenameLength
+	} = localDirectory;
+	localDirectory.dataOffset = localHeaderOffset + HEADER_SIZE + filenameLength + extraFieldLength;
+	const checkLocalDirectoryOption = getOptionValue$1(zipEntry, options, OPTION_CHECK_LOCAL_DIRECTORY);
+	const entryStrictness = getStrictness(options, zipEntry.options);
+	const checkLocalDirectory = getCheckLocalDirectory(checkLocalDirectoryOption, entryStrictness);
+	const checkLocalFilenameOption = getOptionValue$1(zipEntry, options, OPTION_CHECK_LOCAL_FILENAME);
+	const checkLocalFilename = getCheckLocalFilename(
+		checkLocalFilenameOption === UNDEFINED_VALUE ? checkLocalDirectoryOption : checkLocalFilenameOption, entryStrictness);
+	let rawLocalFilename = EMPTY_UINT8_ARRAY;
+	if (checkLocalFilename && (filenameLength || extraFieldLength)) {
+		const trailingDataArray = await readUint8Array(reader, localHeaderOffset + HEADER_SIZE, filenameLength + extraFieldLength);
+		rawLocalFilename = trailingDataArray.subarray(0, filenameLength);
+		localDirectory.rawExtraField = trailingDataArray.subarray(filenameLength);
+	} else {
+		localDirectory.rawExtraField = extraFieldLength ?
+			await readUint8Array(reader, localHeaderOffset + HEADER_SIZE + filenameLength, extraFieldLength) :
+			EMPTY_UINT8_ARRAY;
+	}
+	if (checkLocalFilename) {
+		localDirectory.rawFilename = rawLocalFilename;
+	}
+	if (readCommonFooter(zipEntry, localDirectory, dataView, 4, true)) {
+		addWarning(warnings, WARNING_MALFORMED_EXTRA_FIELD);
+	}
+	validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, checkLocalFilename, checkLocalDirectory ? UNDEFINED_VALUE : warnings);
+	const { lastAccessDate, creationDate, uid, gid } = localDirectory;
+	if (lastAccessDate && fileEntry.lastAccessDate === UNDEFINED_VALUE) {
+		fileEntry.lastAccessDate = lastAccessDate;
+	}
+	if (creationDate && fileEntry.creationDate === UNDEFINED_VALUE) {
+		fileEntry.creationDate = creationDate;
+	}
+	if (uid !== UNDEFINED_VALUE && fileEntry.uid === UNDEFINED_VALUE) {
+		fileEntry.uid = uid;
+	}
+	if (gid !== UNDEFINED_VALUE && fileEntry.gid === UNDEFINED_VALUE) {
+		fileEntry.gid = gid;
+	}
+	return { offset: localHeaderOffset, checkLocalDirectory, localDirectory, warnings };
 }
 
 function readCommonHeader(directory, dataView, offset) {

@@ -19,6 +19,7 @@ async function test() {
 		await testReplacedContent();
 		await testEntryOptions();
 		await testExtraFields();
+		await testLocalMetadata();
 		await testEncrypted();
 		await testRelativePath();
 		await testPassThrough();
@@ -146,6 +147,43 @@ async function testEntryOptions() {
 	// a single entry has no other order to be written in, past 4GB or not
 	await assertExportedSize(root => root.addText("text.txt", TEXT_CONTENT), { level: 0, offset: 4 * 1024 * 1024 * 1024, keepOrder: false });
 	await assertExportedSize(root => root.addText("text.txt", TEXT_CONTENT), { level: 0, globalComment: new TextEncoder().encode("a global comment") });
+}
+
+async function testLocalMetadata() {
+	const ids = new Uint8Array([245, 1, 20, 0]);
+	const times = new Uint8Array([6, 1, 0, 0, 0, 2, 0, 0, 0]);
+	for (const localExtraField of [new Map([[0x7855, ids]]), new Map([[0x5455, times]])]) {
+		const source = new zip.ZipFS();
+		source.addText("file.txt", TEXT_CONTENT, { localExtraField, extendedTimestamp: false });
+		source.addText("skip.txt", TEXT_CONTENT);
+		const bytes = await source.exportUint8Array({ level: 0 });
+		const header = new DataView(bytes.buffer, bytes.byteOffset);
+		const dataOffset = 30 + header.getUint16(26, true) + header.getUint16(28, true);
+		for (const options of [{ level: 0 }, { readerOptions: { passThrough: true } }]) {
+			options.filter = entry => entry.name != "skip.txt";
+			let predicting = false;
+			class HeaderReader extends zip.Uint8ArrayReader {
+				readUint8Array(index, length) {
+					if (predicting && index + length > dataOffset) {
+						throw new Error("the prediction read beyond the local header");
+					}
+					return super.readUint8Array(index, length);
+				}
+			}
+			const fs = new zip.ZipFS();
+			await fs.importZip(new HeaderReader(bytes));
+			predicting = true;
+			const predicted = await fs.getExportedSize(options);
+			predicting = false;
+			if (fs.children[0].reader || fs.children[0].data.localDirectory) {
+				throw new Error("the prediction changed the imported entry");
+			}
+			const actual = (await fs.exportUint8Array(options)).length;
+			if (actual != predicted || await fs.getExportedSize(options) != actual) {
+				throw new Error("local metadata: predicted " + predicted + " bytes, wrote " + actual);
+			}
+		}
+	}
 }
 
 async function testExtraFields() {

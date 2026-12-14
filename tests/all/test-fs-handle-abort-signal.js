@@ -14,9 +14,25 @@ export { test };
 
 async function test() {
 	await abortedBeforeExport();
+	await readerSignalTakesPrecedence();
 	await abortedDuringFilter();
 	await abortedDuringExport();
 	await zip.terminateWorkers();
+}
+
+async function readerSignalTakesPrecedence() {
+	const fs = new zip.ZipFS();
+	fs.addText("file.txt", "content");
+	const active = new AbortController().signal;
+	const controller = new AbortController();
+	controller.abort(new Error(USER_ABORT_MESSAGE));
+	const error = await captureError(() => fs.exportFileSystemHandle({}, {
+		signal: active, readerOptions: { signal: controller.signal }
+	}));
+	assertUserAbort(error, "aborted reader signal");
+	await fs.exportFileSystemHandle(createTargetHandle(), {
+		signal: controller.signal, readerOptions: { signal: active }
+	});
 }
 
 async function abortedDuringFilter() {

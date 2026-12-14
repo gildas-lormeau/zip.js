@@ -16,6 +16,7 @@ async function test() {
 		const fs = new zip.ZipFS();
 		fs.addText(FILENAME, "Lorem ipsum dolor sit amet");
 		await checkFilterCleanup(fs);
+		await checkWriteFailure(fs);
 		const encryptedBlob = await fs.exportBlob({ password: PASSWORD });
 		const importedFs = new zip.ZipFS();
 		await importedFs.importBlob(encryptedBlob);
@@ -83,7 +84,21 @@ async function checkFilterCleanup(fs) {
 	}
 }
 
-function createMockWriteDirectory() {
+async function checkWriteFailure(fs) {
+	const failure = new Error("destination write failed");
+	const target = createMockWriteDirectory(failure);
+	let caught;
+	try {
+		await fs.exportFileSystemHandle(target.handle);
+	} catch (error) {
+		caught = error;
+	}
+	if (caught !== failure || caught.entryName != FILENAME || target.writable.locked) {
+		throw new Error("a failed write must unlock the destination and preserve the original error");
+	}
+}
+
+function createMockWriteDirectory(failure) {
 	const target = { calls: [], writable: null };
 	target.handle = {
 		async getFileHandle() {
@@ -92,6 +107,9 @@ function createMockWriteDirectory() {
 					target.writable = new WritableStream({
 						write() {
 							target.calls.push("write");
+							if (failure) {
+								throw failure;
+							}
 						},
 						close() {
 							target.calls.push("close");

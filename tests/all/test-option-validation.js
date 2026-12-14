@@ -408,8 +408,10 @@ async function functionOptionsKeepAcceptingFalsyValues() {
 // a signal must agree: the writer, the reader and the entries of a filesystem.
 async function signalRejectsOtherValues() {
 	const data = await buildZip({});
-	for (const signal of [42, {}, "abort", new AbortController(), new EventTarget()]) {
+	for (const signal of [42, {}, "abort", new AbortController(), new EventTarget(), { aborted: false, addEventListener() { } }]) {
 		const description = "signal: " + String(signal);
+		await assertExportHandleThrows({ signal }, zip.ERR_INVALID_SIGNAL, description);
+		await assertExportHandleThrows({ readerOptions: { signal } }, zip.ERR_INVALID_SIGNAL, description);
 		await assertThrows({ signal }, zip.ERR_INVALID_SIGNAL, description);
 		await assertGetDataThrows(data, { signal }, zip.ERR_INVALID_SIGNAL, "reader " + description);
 		let thrownError;

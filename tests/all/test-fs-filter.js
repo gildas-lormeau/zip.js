@@ -155,6 +155,18 @@ async function checkImportFilterError(fullBlob) {
 	if (zipFs.children.length != 1 || zipFs.children[0].name != "existing.txt") {
 		throw new Error("import not rolled back");
 	}
+	const cause = new Error("read failure");
+	const withCause = new Error("filter failure");
+	withCause.cause = cause;
+	caught = undefined;
+	try {
+		await zipFs.importBlob(fullBlob, { filter() { throw withCause; } });
+	} catch (error) {
+		caught = error;
+	}
+	if (caught !== withCause || caught.cause !== cause || !caught.entryName) {
+		throw new Error("import must preserve the filter error and its cause and identify the entry");
+	}
 }
 
 async function checkInvalidFilter(zipFs, fullBlob) {

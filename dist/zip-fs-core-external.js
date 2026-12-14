@@ -131,6 +131,7 @@ const BOOLEAN_TYPE = "boolean";
 
 const EMPTY_UINT8_ARRAY = new Uint8Array();
 const SYMBOL_ASYNC_DISPOSE = Symbol.asyncDispose || Symbol();
+const GET_LOCAL_METADATA = Symbol();
 
 /*
  Copyright (c) 2022 Gildas Lormeau. All rights reserved.
@@ -236,7 +237,8 @@ function checkReaderOptionsObject(readerOptions) {
 }
 
 function checkSignalOption(signal) {
-	if (signal && (typeof signal.addEventListener != FUNCTION_TYPE || typeof signal.aborted != BOOLEAN_TYPE)) {
+	if (signal && (typeof signal.addEventListener != FUNCTION_TYPE || typeof signal.aborted != BOOLEAN_TYPE ||
+		(!signal.aborted && typeof signal.removeEventListener != FUNCTION_TYPE))) {
 		throw new Error(ERR_INVALID_SIGNAL);
 	}
 	return signal || UNDEFINED_VALUE;
@@ -5266,6 +5268,14 @@ class ZipReader {
 			if (fileEntry.zip64ExtraFieldMissing) {
 				zipReader.entriesMissingZip64ExtraField.add(entry);
 			}
+			if (options[GET_LOCAL_METADATA] && !directory) {
+				entry[GET_LOCAL_METADATA] = async options => {
+					// Size prediction must not change the entry or start reading its content.
+					const metadata = Object.create(entry);
+					await readLocalHeader(fileEntry, metadata, options);
+					return metadata;
+				};
+			}
 			entry.getData = (writer, options) => fileEntry.getData(writer, entry, zipReader, options);
 			entry.arrayBuffer = async options => {
 				const writer = new TransformStream();
@@ -5482,15 +5492,10 @@ let ZipEntry$1 = class ZipEntry {
 	async getData(writer, fileEntry, zipReader, options = {}) {
 		const zipEntry = this;
 		const { readRanges, directoryOffset } = zipReader;
-		if (zipEntry.zip64ExtraFieldMissing) {
-			throw new Error(ERR_EXTRAFIELD_ZIP64_NOT_FOUND);
-		}
 		const config = getConfiguration();
 		const {
 			reader,
 			index,
-			offset,
-			diskNumberStart,
 			extraFieldAES,
 			extraFieldZip64,
 			compressionMethod,
@@ -5504,11 +5509,6 @@ let ZipEntry$1 = class ZipEntry {
 		const {
 			dataDescriptor
 		} = bitFlag;
-		const localDirectory = fileEntry.localDirectory = {};
-		const warnings = fileEntry.warnings = [];
-		const localHeaderOffset = getDiskOffset$1(reader, diskNumberStart) + offset;
-		const dataArray = await readUint8Array(reader, localHeaderOffset, HEADER_SIZE);
-		const dataView = getDataView(dataArray);
 		let password = getOptionValue$1(zipEntry, options, OPTION_PASSWORD);
 		let rawPassword = getOptionValue$1(zipEntry, options, OPTION_RAW_PASSWORD);
 		const passThrough = checkPassThroughOption(getOptionValue$1(zipEntry, options, OPTION_PASS_THROUGH));
@@ -5522,51 +5522,8 @@ let ZipEntry$1 = class ZipEntry {
 				throw new Error(ERR_UNSUPPORTED_COMPRESSION);
 			}
 		}
-		if (dataArray.length < HEADER_SIZE || getUint32$1(dataView, 0) != LOCAL_FILE_HEADER_SIGNATURE) {
-			throw new Error(ERR_LOCAL_FILE_HEADER_NOT_FOUND);
-		}
-		readCommonHeader(localDirectory, dataView, 4);
-		const {
-			extraFieldLength,
-			filenameLength
-		} = localDirectory;
-		const dataOffset = localDirectory.dataOffset = localHeaderOffset + HEADER_SIZE + filenameLength + extraFieldLength;
-		const checkLocalDirectoryOption = getOptionValue$1(zipEntry, options, OPTION_CHECK_LOCAL_DIRECTORY);
-		const entryStrictness = getStrictness(options, zipEntry.options);
-		const checkLocalDirectory = getCheckLocalDirectory(checkLocalDirectoryOption, entryStrictness);
-		const checkLocalFilenameOption = getOptionValue$1(zipEntry, options, OPTION_CHECK_LOCAL_FILENAME);
-		const checkLocalFilename = getCheckLocalFilename(
-			checkLocalFilenameOption === UNDEFINED_VALUE ? checkLocalDirectoryOption : checkLocalFilenameOption, entryStrictness);
-		let rawLocalFilename = EMPTY_UINT8_ARRAY;
-		if (checkLocalFilename && (filenameLength || extraFieldLength)) {
-			const trailingDataArray = await readUint8Array(reader, localHeaderOffset + HEADER_SIZE, filenameLength + extraFieldLength);
-			rawLocalFilename = trailingDataArray.subarray(0, filenameLength);
-			localDirectory.rawExtraField = trailingDataArray.subarray(filenameLength);
-		} else {
-			localDirectory.rawExtraField = extraFieldLength ?
-				await readUint8Array(reader, localHeaderOffset + HEADER_SIZE + filenameLength, extraFieldLength) :
-				EMPTY_UINT8_ARRAY;
-		}
-		if (checkLocalFilename) {
-			localDirectory.rawFilename = rawLocalFilename;
-		}
-		if (readCommonFooter(zipEntry, localDirectory, dataView, 4, true)) {
-			addWarning(warnings, WARNING_MALFORMED_EXTRA_FIELD);
-		}
-		validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, checkLocalFilename, checkLocalDirectory ? UNDEFINED_VALUE : warnings);
-		const { lastAccessDate, creationDate, uid, gid } = localDirectory;
-		if (lastAccessDate && fileEntry.lastAccessDate === UNDEFINED_VALUE) {
-			fileEntry.lastAccessDate = lastAccessDate;
-		}
-		if (creationDate && fileEntry.creationDate === UNDEFINED_VALUE) {
-			fileEntry.creationDate = creationDate;
-		}
-		if (uid !== UNDEFINED_VALUE && fileEntry.uid === UNDEFINED_VALUE) {
-			fileEntry.uid = uid;
-		}
-		if (gid !== UNDEFINED_VALUE && fileEntry.gid === UNDEFINED_VALUE) {
-			fileEntry.gid = gid;
-		}
+		const { offset: localHeaderOffset, checkLocalDirectory, localDirectory, warnings } = await readLocalHeader(zipEntry, fileEntry, options);
+		const { dataOffset } = localDirectory;
 		const checkPasswordOnly = getOptionValue$1(zipEntry, options, OPTION_CHECK_PASSWORD_ONLY);
 		const encrypted = zipEntry.encrypted && (!passThroughEncryption || checkPasswordOnly);
 		const zipCrypto = encrypted && zipEntry.zipCrypto;
@@ -5832,6 +5789,64 @@ function getDirectoryEncryptionInfo(rawExtensibleData) {
 		});
 	}
 	return directoryEncryptionInfo;
+}
+
+async function readLocalHeader(zipEntry, fileEntry, options) {
+	if (zipEntry.zip64ExtraFieldMissing) {
+		throw new Error(ERR_EXTRAFIELD_ZIP64_NOT_FOUND);
+	}
+	const { reader, diskNumberStart, offset } = zipEntry;
+	const localDirectory = fileEntry.localDirectory = {};
+	const warnings = fileEntry.warnings = [];
+	const localHeaderOffset = getDiskOffset$1(reader, diskNumberStart) + offset;
+	const dataArray = await readUint8Array(reader, localHeaderOffset, HEADER_SIZE);
+	const dataView = getDataView(dataArray);
+	if (dataArray.length < HEADER_SIZE || getUint32$1(dataView, 0) != LOCAL_FILE_HEADER_SIGNATURE) {
+		throw new Error(ERR_LOCAL_FILE_HEADER_NOT_FOUND);
+	}
+	readCommonHeader(localDirectory, dataView, 4);
+	const {
+		extraFieldLength,
+		filenameLength
+	} = localDirectory;
+	localDirectory.dataOffset = localHeaderOffset + HEADER_SIZE + filenameLength + extraFieldLength;
+	const checkLocalDirectoryOption = getOptionValue$1(zipEntry, options, OPTION_CHECK_LOCAL_DIRECTORY);
+	const entryStrictness = getStrictness(options, zipEntry.options);
+	const checkLocalDirectory = getCheckLocalDirectory(checkLocalDirectoryOption, entryStrictness);
+	const checkLocalFilenameOption = getOptionValue$1(zipEntry, options, OPTION_CHECK_LOCAL_FILENAME);
+	const checkLocalFilename = getCheckLocalFilename(
+		checkLocalFilenameOption === UNDEFINED_VALUE ? checkLocalDirectoryOption : checkLocalFilenameOption, entryStrictness);
+	let rawLocalFilename = EMPTY_UINT8_ARRAY;
+	if (checkLocalFilename && (filenameLength || extraFieldLength)) {
+		const trailingDataArray = await readUint8Array(reader, localHeaderOffset + HEADER_SIZE, filenameLength + extraFieldLength);
+		rawLocalFilename = trailingDataArray.subarray(0, filenameLength);
+		localDirectory.rawExtraField = trailingDataArray.subarray(filenameLength);
+	} else {
+		localDirectory.rawExtraField = extraFieldLength ?
+			await readUint8Array(reader, localHeaderOffset + HEADER_SIZE + filenameLength, extraFieldLength) :
+			EMPTY_UINT8_ARRAY;
+	}
+	if (checkLocalFilename) {
+		localDirectory.rawFilename = rawLocalFilename;
+	}
+	if (readCommonFooter(zipEntry, localDirectory, dataView, 4, true)) {
+		addWarning(warnings, WARNING_MALFORMED_EXTRA_FIELD);
+	}
+	validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, checkLocalFilename, checkLocalDirectory ? UNDEFINED_VALUE : warnings);
+	const { lastAccessDate, creationDate, uid, gid } = localDirectory;
+	if (lastAccessDate && fileEntry.lastAccessDate === UNDEFINED_VALUE) {
+		fileEntry.lastAccessDate = lastAccessDate;
+	}
+	if (creationDate && fileEntry.creationDate === UNDEFINED_VALUE) {
+		fileEntry.creationDate = creationDate;
+	}
+	if (uid !== UNDEFINED_VALUE && fileEntry.uid === UNDEFINED_VALUE) {
+		fileEntry.uid = uid;
+	}
+	if (gid !== UNDEFINED_VALUE && fileEntry.gid === UNDEFINED_VALUE) {
+		fileEntry.gid = gid;
+	}
+	return { offset: localHeaderOffset, checkLocalDirectory, localDirectory, warnings };
 }
 
 function readCommonHeader(directory, dataView, offset) {
@@ -10357,6 +10372,7 @@ configureExternalAssets();
 
 
 const ERR_ENTRY_EXISTS = "Entry filename already exists";
+const ERR_INVALID_FS_ENTRY = "Entry does not belong to the current filesystem";
 const ERR_DUPLICATE_IMPORTED_ENTRY = "Duplicate entry filename in the imported zip file";
 const ERR_INVALID_DUPLICATES = "Invalid duplicates option (must be \"throw\", \"keep-first\" or \"keep-last\")";
 const ERR_ANCESTOR_ENTRY = "Entry is an ancestor of target entry";
@@ -10375,6 +10391,8 @@ const ERR_INVALID_REQUEST_PASSWORD = "Invalid requestPassword option (must be a 
 const ERR_ABORT_EXPORT = "zipjs-abort-export";
 const ABORT_ERROR_NAME = "AbortError";
 const EMPTY_RAW_PASSWORD = new Uint8Array(0);
+// Clones can be detached and ids can be reused after an import.
+const TREE_ID = Symbol();
 const FALSE_ACCEPT_ERRORS = new Set([ERR_INVALID_CRC32, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_COMPRESSED_DATA]);
 const DIRECTORY_METADATA_OPTIONS = [
 	"comment", "lastModDate", "rawLastModDate", "lastAccessDate", "creationDate",
@@ -10387,14 +10405,18 @@ class ZipEntry {
 
 	constructor(fs, name, params, parent) {
 		const zipEntry = this;
-		if (fs.root && parent && parent.getChildByName(name)) {
-			throw new Error(ERR_ENTRY_EXISTS);
+		if (parent) {
+			checkTree(fs, parent);
+			if (parent.getChildByName(name)) {
+				throw new Error(ERR_ENTRY_EXISTS);
+			}
 		}
 		if (!params) {
 			params = {};
 		}
 		Object.assign(zipEntry, {
 			fs,
+			[TREE_ID]: fs.root ? fs.root[TREE_ID] : Symbol(),
 			name,
 			data: params.data,
 			options: params.options && Object.assign({}, params.options),
@@ -10431,7 +10453,7 @@ class ZipEntry {
 
 	isDescendantOf(ancestor) {
 		let entry = this.parent;
-		while (entry && entry.id != ancestor.id) {
+		while (entry && entry !== ancestor) {
 			entry = entry.parent;
 		}
 		return Boolean(entry);
@@ -10439,6 +10461,7 @@ class ZipEntry {
 
 	rename(name) {
 		const zipEntry = this;
+		checkTree(zipEntry.fs, zipEntry);
 		let parent = zipEntry.parent;
 		if (parent) {
 			const path = splitPath(name);
@@ -10759,6 +10782,7 @@ class ZipDirectoryEntry extends ZipEntry {
 	}
 
 	async importZip(reader, options = {}) {
+		checkTree(this.fs, this);
 		let zipReader;
 		if (reader && typeof reader.getEntries == FUNCTION_TYPE) {
 			zipReader = reader;
@@ -10773,7 +10797,7 @@ class ZipDirectoryEntry extends ZipEntry {
 		const filter = checkFunctionOption(options.filter);
 		const importedEntries = [];
 		const passwordState = { known: [] };
-		const entries = await zipReader.getEntries(options);
+		const entries = await zipReader.getEntries(Object.assign({}, options, { [GET_LOCAL_METADATA]: true }));
 		const { fs } = this;
 		const { entryIdCounter } = fs;
 		const entriesLength = fs.entries.length;
@@ -10859,9 +10883,12 @@ class ZipDirectoryEntry extends ZipEntry {
 			} catch (error) {
 				rollback();
 				try {
-					error.cause = {
-						entry
-					};
+					if (error.cause === UNDEFINED_VALUE) {
+						error.cause = { entry };
+					}
+					if (error.entryName === UNDEFINED_VALUE) {
+						error.entryName = entry.filename;
+					}
 				} catch {
 					// ignored
 				}
@@ -10879,7 +10906,10 @@ class ZipDirectoryEntry extends ZipEntry {
 		}
 
 		function rollback() {
-			importedEntries.reverse().forEach(importedEntry => fs.remove(importedEntry));
+			for (const importedEntry of importedEntries.reverse()) {
+				fs.remove(importedEntry);
+				importedEntry[TREE_ID] = UNDEFINED_VALUE;
+			}
 			// New children were appended. Undo removals in reverse order so each saved
 			// index is valid again, even when a parent was removed after its child.
 			for (const { entry: child, parent, index } of removedEntries.reverse()) {
@@ -10930,10 +10960,18 @@ class ZipDirectoryEntry extends ZipEntry {
 		}
 		const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter));
 		const children = Array.from(selectedEntries);
-		const entries = children.filter(child => !isImplicitDirectory(child)).map(child => {
-			const { name, entryOptions } = getChildEntryOptions(child, zipEntry, options);
-			return { name, size: child.directory ? 0 : getDeterminedSize(child, options.readerOptions), options: entryOptions };
-		});
+		const entries = [];
+		for (const child of children) {
+			if (isImplicitDirectory(child)) {
+				continue;
+			}
+			let source = child.data;
+			if (source && source[GET_LOCAL_METADATA]) {
+				source = await source[GET_LOCAL_METADATA](options.readerOptions || {});
+			}
+			const { name, entryOptions } = getChildEntryOptions(child, zipEntry, options, source);
+			entries.push({ name, size: child.directory ? 0 : getDeterminedSize(child, options.readerOptions), options: entryOptions });
+		}
 		const writeOrderGuaranteed = !options.bufferedWrite ||
 			(entries.every(entry => entry.options.keepOrder !== false) &&
 				children.every(child => isImplicitDirectory(child) || !child.children.some(grandChild => selectedEntries.has(grandChild))));
@@ -10984,11 +11022,16 @@ class ZipFS {
 	}
 
 	remove(entry) {
+		if (entry[TREE_ID] !== this.root[TREE_ID]) {
+			return;
+		}
 		detach(entry);
 		const removedEntries = [entry];
 		while (removedEntries.length) {
 			const removedEntry = removedEntries.pop();
-			this.entries[removedEntry.id] = null;
+			if (this.entries[removedEntry.id] === removedEntry) {
+				this.entries[removedEntry.id] = null;
+			}
 			for (const child of removedEntry.children) {
 				removedEntries.push(child);
 			}
@@ -10997,6 +11040,8 @@ class ZipFS {
 	}
 
 	move(entry, destination) {
+		checkTree(this, entry);
+		checkTree(this, destination);
 		if (entry == this.root) {
 			throw new Error(ERR_ROOT_DIRECTORY_NOT_MOVABLE);
 		} else {
@@ -11305,14 +11350,19 @@ async function initEntryReader(reader, child, entry) {
 	}
 }
 
+function checkTree(fs, entry) {
+	if (entry[TREE_ID] !== fs.root[TREE_ID]) {
+		throw new Error(ERR_INVALID_FS_ENTRY);
+	}
+}
+
 function detach(entry) {
 	if (entry.parent) {
 		const children = entry.parent.children;
-		children.forEach((child, index) => {
-			if (child.id == entry.id) {
-				children.splice(index, 1);
-			}
-		});
+		const index = children.indexOf(entry);
+		if (index != -1) {
+			children.splice(index, 1);
+		}
 	}
 }
 
@@ -11349,7 +11399,7 @@ function aggregateEntryErrors(errors) {
 	return error;
 }
 
-function getChildEntryOptions(child, selectedEntry, options) {
+function getChildEntryOptions(child, selectedEntry, options, source = child.data) {
 	const name = options.relativePath ? child.getRelativeName(selectedEntry) : child.getFullname();
 	const childOptions = child.options || {};
 	let zipEntryMetadata = {};
@@ -11357,7 +11407,7 @@ function getChildEntryOptions(child, selectedEntry, options) {
 	if (child.data instanceof Entry) {
 		const passThrough = !child.directory && getPassThrough(child, options.readerOptions);
 		const lastModDateOverride = childOptions.lastModDate === UNDEFINED_VALUE ? options.lastModDate : childOptions.lastModDate;
-		({ entryOptions: zipEntryMetadata, passThroughOptions } = getSourceEntryOptions(child.data, passThrough, lastModDateOverride));
+		({ entryOptions: zipEntryMetadata, passThroughOptions } = getSourceEntryOptions(source, passThrough, lastModDateOverride));
 		if (passThrough) {
 			passThroughOptions.passThrough = true;
 		}
@@ -11732,7 +11782,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	const readerOptions = checkReaderOptions(options.readerOptions);
 	const abortController = new AbortController();
 	const { signal } = abortController;
-	const sourceSignal = checkSignalOption(options.signal);
+	const sourceSignal = checkSignalOption(readerOptions && readerOptions.signal !== UNDEFINED_VALUE ? readerOptions.signal : options.signal);
 	const getDataOptions = Object.assign({}, options, readerOptions, {
 		signal,
 		filter: UNDEFINED_VALUE,
@@ -11750,6 +11800,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	let writtenSize = 0;
 	const releaseSignal = forwardAbort(sourceSignal, abortController);
 	try {
+		throwIfAborted(signal);
 		if (onstart) {
 			await callHandler(onstart, totalSize);
 		}
@@ -11769,8 +11820,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	}
 	return directoryHandle;
 
-	function createProgressWritable(writable) {
-		const writer = writable.getWriter();
+	function createProgressWritable(writer) {
 		return new WritableStream({
 			async write(chunk) {
 				await writer.write(chunk);
@@ -11779,19 +11829,11 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 					await callHandler(onprogress, writtenSize, totalSize);
 				}
 			},
-			async close() {
-				try {
-					await writer.close();
-				} finally {
-					writer.releaseLock();
-				}
+			close() {
+				return writer.close();
 			},
-			async abort(reason) {
-				try {
-					await writer.abort(reason);
-				} finally {
-					writer.releaseLock();
-				}
+			abort(reason) {
+				return writer.abort(reason);
 			}
 		});
 	}
@@ -11849,12 +11891,16 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 				await exportChildren(child, childDirectoryHandle);
 			} else {
 				const fileHandle = await parentHandle.getFileHandle(child.name, { create: true });
-				const writable = createProgressWritable(await fileHandle.createWritable());
+				const writer = (await fileHandle.createWritable()).getWriter();
+				const writable = createProgressWritable(writer);
 				try {
 					await child.getData({ writable }, getDataOptions);
 				} catch (error) {
 					await abortWritable(writable, error);
 					throw exportAborted ? new Error(ERR_ABORT_EXPORT) : error;
+				} finally {
+					// A rejected write errors the wrapper without calling its close or abort hook.
+					writer.releaseLock();
 				}
 				exportedEntryNames.push(child.getRelativeName(zipEntry));
 			}
@@ -11942,6 +11988,7 @@ async function transformToFileSystemhandles(entry) {
 function resetFS(fs) {
 	fs.entries = [];
 	fs.entryIdCounter = 0;
+	fs.root = UNDEFINED_VALUE;
 	fs.root = new ZipDirectoryEntry(fs);
 }
 
@@ -12030,4 +12077,4 @@ function getPathParent(parent, path, movedEntry) {
 	return parent;
 }
 
-export { BlobReader, BlobWriter, Data64URIReader, Data64URIWriter, ERR_ABORTED, ERR_AMBIGUOUS_ARCHIVE, ERR_ANCESTOR_ENTRY, ERR_BAD_FORMAT, ERR_CENTRAL_DIRECTORY_NOT_FOUND, ERR_CODEC_OUT_OF_MEMORY, ERR_DUPLICATED_NAME, ERR_DUPLICATE_IMPORTED_ENTRY, ERR_ENCRYPTED, ERR_ENCRYPTED_CENTRAL_DIRECTORY, ERR_ENTRY_DATA_OUT_OF_BOUNDS, ERR_ENTRY_EXISTS, ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND, ERR_EOCDR_NOT_FOUND, ERR_EXTRAFIELD_ZIP64_NOT_FOUND, ERR_HTTP_RANGE, ERR_HTTP_RESOURCE_CHANGED, ERR_HTTP_STATUS, ERR_INVALID_AUTHENTICATION_CODE, ERR_INVALID_BASE_URI, ERR_INVALID_CODEC_DEFINITION, ERR_INVALID_CODEC_MODULE, ERR_INVALID_COMMENT, ERR_INVALID_COMMENT_TYPE, ERR_INVALID_COMPRESSED_DATA, ERR_INVALID_CRC32, ERR_INVALID_DATE, ERR_INVALID_DUPLICATES, ERR_INVALID_ENCRYPTION_STRENGTH, ERR_INVALID_ENTRY, ERR_INVALID_ENTRY_COMMENT, ERR_INVALID_ENTRY_COMMENT_TYPE, ERR_INVALID_ENTRY_NAME, ERR_INVALID_EXTRAFIELD, ERR_INVALID_EXTRAFIELD_DATA, ERR_INVALID_EXTRAFIELD_DATA_TYPE, ERR_INVALID_EXTRAFIELD_TYPE, ERR_INVALID_FILENAME_VALIDATION, ERR_INVALID_FUNCTION_OPTION, ERR_INVALID_GID, ERR_INVALID_LEVEL, ERR_INVALID_MAX_APPENDED_DATA_SIZE, ERR_INVALID_MAX_WORKERS, ERR_INVALID_MSDOS_ATTRIBUTES, ERR_INVALID_MSDOS_DATA, ERR_INVALID_PASSWORD, ERR_INVALID_PASSWORDS, ERR_INVALID_PASSWORD_TYPE, ERR_INVALID_PASS_THROUGH, ERR_INVALID_PASS_THROUGH_VALUE, ERR_INVALID_READER, ERR_INVALID_READER_OPTIONS, ERR_INVALID_REQUEST_PASSWORD, ERR_INVALID_SIGNAL, ERR_INVALID_SIGNATURE_DATA, ERR_INVALID_STRICTNESS, ERR_INVALID_UID, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_UNCOMPRESSED_SIZE_OPTION, ERR_INVALID_UNIX_EXTRA_FIELD_TYPE, ERR_INVALID_UNIX_ID_SIZE, ERR_INVALID_UNIX_MODE, ERR_INVALID_URI, ERR_INVALID_VERSION, ERR_ITERATOR_COMPLETED_TOO_SOON, ERR_LOCAL_FILE_HEADER_NOT_FOUND, ERR_OVERLAPPING_ENTRY, ERR_PARENT_NOT_DIRECTORY, ERR_READABLE_CONSUMED, ERR_RESERVED_COMPRESSION_METHOD, ERR_ROOT_DIRECTORY_NOT_MOVABLE, ERR_SPLIT_ZIP_FILE, ERR_TARGET_NOT_DIRECTORY, ERR_UNDEFINED_COMPRESSION_METHOD, ERR_UNDEFINED_CRC32, ERR_UNDEFINED_READER, ERR_UNDEFINED_UNCOMPRESSED_SIZE, ERR_UNDETERMINED_SIZE, ERR_UNSAFE_FILENAME, ERR_UNSUPPORTED_COMPRESSION, ERR_UNSUPPORTED_CONTEXT, ERR_UNSUPPORTED_CRYPTO_API, ERR_UNSUPPORTED_ENCRYPTION, ERR_UNSUPPORTED_ENCRYPTION_PASS_THROUGH, ERR_UNSUPPORTED_ENCRYPTION_USDZ, ERR_UNSUPPORTED_FORMAT, ERR_UNSUPPORTED_PASS_THROUGH_VALUE, ERR_UNSUPPORTED_SPLIT_USDZ, ERR_UNSUPPORTED_UINT64, ERR_WORKER_STARTUP_TIMEOUT, ERR_WRITER_NOT_INITIALIZED, ERR_WRITER_SIZE_NOT_WRITABLE, ERR_ZIP_CRYPTO_LAST_MOD_DATE, ERR_ZIP_NOT_EMPTY, HttpRangeReader, HttpReader, Reader, SplitDataReader, SplitDataWriter, TextReader, TextWriter, Uint8ArrayReader, Uint8ArrayWriter, VERSION, WARNING_APPENDED_DATA, WARNING_CLAMPED_LAST_MODIFICATION_DATE, WARNING_COMPRESSED_PATCHED_DATA, WARNING_COMPRESSION_UNAVAILABLE, WARNING_DUPLICATE_FILENAME, WARNING_MALFORMED_EXTRA_FIELD, WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET, WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG, WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD, WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES, WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY, WARNING_MISSING_ZIP64_EXTRA_FIELD, WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY, WARNING_PREPENDED_CENTRAL_DIRECTORY, WARNING_PREPENDED_DATA, WARNING_TRAILING_CENTRAL_DIRECTORY_DATA, WARNING_UNKNOWN_VERSION, WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA, WARNING_UNSORTED_CENTRAL_DIRECTORY, WARNING_WRAPPED_ENTRIES_COUNT, Writer, ZipDirectoryEntry, ZipEntry, ZipFS, ZipFileEntry, ZipReader, ZipReaderStream, ZipWriter, ZipWriterStream, configure, createBlobTempStream, createOPFSTempStream, createSyncAccessHandleTempStream, fs, getMimeType, getRegisteredCodecs, getSupportedCompressionMethods, isZipFile, registerCodec, resetConfiguration, terminateWorkersAndModule as terminateWorkers, unregisterCodec };
+export { BlobReader, BlobWriter, Data64URIReader, Data64URIWriter, ERR_ABORTED, ERR_AMBIGUOUS_ARCHIVE, ERR_ANCESTOR_ENTRY, ERR_BAD_FORMAT, ERR_CENTRAL_DIRECTORY_NOT_FOUND, ERR_CODEC_OUT_OF_MEMORY, ERR_DUPLICATED_NAME, ERR_DUPLICATE_IMPORTED_ENTRY, ERR_ENCRYPTED, ERR_ENCRYPTED_CENTRAL_DIRECTORY, ERR_ENTRY_DATA_OUT_OF_BOUNDS, ERR_ENTRY_EXISTS, ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND, ERR_EOCDR_NOT_FOUND, ERR_EXTRAFIELD_ZIP64_NOT_FOUND, ERR_HTTP_RANGE, ERR_HTTP_RESOURCE_CHANGED, ERR_HTTP_STATUS, ERR_INVALID_AUTHENTICATION_CODE, ERR_INVALID_BASE_URI, ERR_INVALID_CODEC_DEFINITION, ERR_INVALID_CODEC_MODULE, ERR_INVALID_COMMENT, ERR_INVALID_COMMENT_TYPE, ERR_INVALID_COMPRESSED_DATA, ERR_INVALID_CRC32, ERR_INVALID_DATE, ERR_INVALID_DUPLICATES, ERR_INVALID_ENCRYPTION_STRENGTH, ERR_INVALID_ENTRY, ERR_INVALID_ENTRY_COMMENT, ERR_INVALID_ENTRY_COMMENT_TYPE, ERR_INVALID_ENTRY_NAME, ERR_INVALID_EXTRAFIELD, ERR_INVALID_EXTRAFIELD_DATA, ERR_INVALID_EXTRAFIELD_DATA_TYPE, ERR_INVALID_EXTRAFIELD_TYPE, ERR_INVALID_FILENAME_VALIDATION, ERR_INVALID_FS_ENTRY, ERR_INVALID_FUNCTION_OPTION, ERR_INVALID_GID, ERR_INVALID_LEVEL, ERR_INVALID_MAX_APPENDED_DATA_SIZE, ERR_INVALID_MAX_WORKERS, ERR_INVALID_MSDOS_ATTRIBUTES, ERR_INVALID_MSDOS_DATA, ERR_INVALID_PASSWORD, ERR_INVALID_PASSWORDS, ERR_INVALID_PASSWORD_TYPE, ERR_INVALID_PASS_THROUGH, ERR_INVALID_PASS_THROUGH_VALUE, ERR_INVALID_READER, ERR_INVALID_READER_OPTIONS, ERR_INVALID_REQUEST_PASSWORD, ERR_INVALID_SIGNAL, ERR_INVALID_SIGNATURE_DATA, ERR_INVALID_STRICTNESS, ERR_INVALID_UID, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_UNCOMPRESSED_SIZE_OPTION, ERR_INVALID_UNIX_EXTRA_FIELD_TYPE, ERR_INVALID_UNIX_ID_SIZE, ERR_INVALID_UNIX_MODE, ERR_INVALID_URI, ERR_INVALID_VERSION, ERR_ITERATOR_COMPLETED_TOO_SOON, ERR_LOCAL_FILE_HEADER_NOT_FOUND, ERR_OVERLAPPING_ENTRY, ERR_PARENT_NOT_DIRECTORY, ERR_READABLE_CONSUMED, ERR_RESERVED_COMPRESSION_METHOD, ERR_ROOT_DIRECTORY_NOT_MOVABLE, ERR_SPLIT_ZIP_FILE, ERR_TARGET_NOT_DIRECTORY, ERR_UNDEFINED_COMPRESSION_METHOD, ERR_UNDEFINED_CRC32, ERR_UNDEFINED_READER, ERR_UNDEFINED_UNCOMPRESSED_SIZE, ERR_UNDETERMINED_SIZE, ERR_UNSAFE_FILENAME, ERR_UNSUPPORTED_COMPRESSION, ERR_UNSUPPORTED_CONTEXT, ERR_UNSUPPORTED_CRYPTO_API, ERR_UNSUPPORTED_ENCRYPTION, ERR_UNSUPPORTED_ENCRYPTION_PASS_THROUGH, ERR_UNSUPPORTED_ENCRYPTION_USDZ, ERR_UNSUPPORTED_FORMAT, ERR_UNSUPPORTED_PASS_THROUGH_VALUE, ERR_UNSUPPORTED_SPLIT_USDZ, ERR_UNSUPPORTED_UINT64, ERR_WORKER_STARTUP_TIMEOUT, ERR_WRITER_NOT_INITIALIZED, ERR_WRITER_SIZE_NOT_WRITABLE, ERR_ZIP_CRYPTO_LAST_MOD_DATE, ERR_ZIP_NOT_EMPTY, HttpRangeReader, HttpReader, Reader, SplitDataReader, SplitDataWriter, TextReader, TextWriter, Uint8ArrayReader, Uint8ArrayWriter, VERSION, WARNING_APPENDED_DATA, WARNING_CLAMPED_LAST_MODIFICATION_DATE, WARNING_COMPRESSED_PATCHED_DATA, WARNING_COMPRESSION_UNAVAILABLE, WARNING_DUPLICATE_FILENAME, WARNING_MALFORMED_EXTRA_FIELD, WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET, WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG, WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD, WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES, WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY, WARNING_MISSING_ZIP64_EXTRA_FIELD, WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY, WARNING_PREPENDED_CENTRAL_DIRECTORY, WARNING_PREPENDED_DATA, WARNING_TRAILING_CENTRAL_DIRECTORY_DATA, WARNING_UNKNOWN_VERSION, WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA, WARNING_UNSORTED_CENTRAL_DIRECTORY, WARNING_WRAPPED_ENTRIES_COUNT, Writer, ZipDirectoryEntry, ZipEntry, ZipFS, ZipFileEntry, ZipReader, ZipReaderStream, ZipWriter, ZipWriterStream, configure, createBlobTempStream, createOPFSTempStream, createSyncAccessHandleTempStream, fs, getMimeType, getRegisteredCodecs, getSupportedCompressionMethods, isZipFile, registerCodec, resetConfiguration, terminateWorkersAndModule as terminateWorkers, unregisterCodec };

@@ -2503,7 +2503,8 @@ export interface EntryError extends Error {
    */
   entryId?: number;
   /**
-   * The name of the related {@link ZipEntry}, or of the related `FileSystemHandle` when importing
+   * The filename of the ZIP entry whose import failed, the name of the related {@link ZipEntry},
+   * or the name of the related `FileSystemHandle` when importing
    * one (filesystem API), relative to the exported entry or to the parent of the handle. Set by the
    * export methods, {@link ZipDirectoryEntry#addFileSystemHandle} and
    * {@link ZipDirectoryEntry#exportFileSystemHandle}, which rethrow the original error rather than
@@ -4528,7 +4529,8 @@ export class ZipDirectoryEntry extends ZipEntry {
    *
    * If the import fails, including when a filter throws, the import removes the entries it added
    * and restores any files, subdirectories and directory records it replaced. This also applies
-   * when {@link ZipDirectoryEntryImportOptions#duplicates} is set to `"keep-last"`.
+   * when {@link ZipDirectoryEntryImportOptions#duplicates} is set to `"keep-last"`. Errors thrown
+   * by a filter keep their original cause. {@link EntryError#entryName} identifies the failing entry.
    *
    * Passing a {@link ZipReader} instance is the way to read the data of the zip file itself, e.g. its
    * {@link ZipReader#prependedData} or its {@link ZipReader#comment} property, since the instance created
@@ -4653,7 +4655,9 @@ export class ZipDirectoryEntry extends ZipEntry {
   ): Promise<unknown>;
   /**
    * Computes the exact size in bytes of the zip file that `export*()` would produce for the entry
-   * and its descendants, without reading or compressing any data.
+   * and its descendants, without reading or compressing file contents. For files imported from
+   * a ZIP, the calculation may read local headers to account for timestamps and Unix ownership
+   * fields missing from the central directory. Remote archives may require extra range requests.
    *
    * Pass the same options object that will be passed to the export method, otherwise the result
    * will not match. The computation assumes the export creates the writer, where `bufferedWrite`
@@ -5160,13 +5164,17 @@ export class ZipFS {
    */
   readonly children: ZipEntry[];
   /**
-   * Removes a {@link ZipEntry} instance and its children
+   * Removes a {@link ZipEntry} instance and its children. Entries from a different filesystem,
+   * a previous root or a rolled-back import are ignored.
    *
    * @param entry The {@link ZipEntry} instance to remove.
    */
   remove(entry: ZipEntry): void;
   /**
    * Moves a {@link ZipEntry} instance and its children into a {@link ZipDirectoryEntry} instance
+   *
+   * @throws {@link ERR_INVALID_FS_ENTRY} if either entry belongs to a different filesystem,
+   * a previous root or a rolled-back import.
    *
    * @param entry The {@link ZipEntry} instance to move.
    * @param destination The {@link ZipDirectoryEntry} instance.
@@ -5416,8 +5424,9 @@ export const ERR_INVALID_FUNCTION_OPTION: string;
  * Invalid signal error
  *
  * @remarks
- * Thrown when the `signal` option is not an `AbortSignal`. Any object exposing `addEventListener()` and a boolean `aborted`
- * property is accepted, so a signal coming from another realm keeps working.
+ * Thrown when the `signal` option is not an `AbortSignal`. The check accepts signals from other realms
+ * by checking for `addEventListener()` and a boolean `aborted` property. A signal that has not yet
+ * been aborted must also expose `removeEventListener()` so listeners can be released.
  */
 export const ERR_INVALID_SIGNAL: string;
 /**
@@ -5746,6 +5755,11 @@ export const ERR_ZIP_CRYPTO_LAST_MOD_DATE: string;
  * Entry already exists error (thrown by the filesystem API when adding an entry whose filename already exists)
  */
 export const ERR_ENTRY_EXISTS: string;
+/**
+ * An entry or destination used to modify a filesystem belongs to a different tree or was
+ * discarded by a failed import. Clones of current entries can still be attached with {@link ZipFS#move}.
+ */
+export const ERR_INVALID_FS_ENTRY: string;
 /**
  * Duplicate imported entry error (thrown by `{@link ZipDirectoryEntry}#import*()` when two entries of the
  * zip file claim the same node of the tree and the {@link ZipDirectoryEntryImportOptions#duplicates} option
