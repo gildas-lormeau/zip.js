@@ -15,6 +15,7 @@ async function test() {
 	try {
 		const fs = new zip.ZipFS();
 		fs.addText(FILENAME, "Lorem ipsum dolor sit amet");
+		await checkFilterCleanup(fs);
 		const encryptedBlob = await fs.exportBlob({ password: PASSWORD });
 		const importedFs = new zip.ZipFS();
 		await importedFs.importBlob(encryptedBlob);
@@ -39,6 +40,46 @@ async function test() {
 		}
 	} finally {
 		await zip.terminateWorkers();
+	}
+}
+
+async function checkFilterCleanup(fs) {
+	const listeners = new Set();
+	const signal = {
+		aborted: false,
+		addEventListener(type, listener) {
+			if (type == "abort") {
+				listeners.add(listener);
+			}
+		},
+		removeEventListener(type, listener) {
+			if (type == "abort") {
+				listeners.delete(listener);
+			}
+		}
+	};
+	const target = createMockWriteDirectory();
+	const failure = new Error("filter failed");
+	for (const filter of [() => { throw failure; }, async () => { throw failure; }, 1]) {
+		let caught;
+		try {
+			await fs.exportFileSystemHandle(target.handle, { signal, filter });
+		} catch (error) {
+			caught = error;
+		}
+		if (!caught || (filter === 1 ? caught.message != zip.ERR_INVALID_FUNCTION_OPTION : caught !== failure)) {
+			throw new Error("expected the original filter error");
+		}
+	}
+	if (target.writable) {
+		throw new Error("a failed filter opened a destination");
+	}
+	if (listeners.size) {
+		throw new Error("filter failures left " + listeners.size + " abort listeners");
+	}
+	await fs.exportFileSystemHandle(target.handle, { signal });
+	if (listeners.size || !target.calls.includes("close")) {
+		throw new Error("reusing the signal after failed exports must work and release the listener");
 	}
 }
 

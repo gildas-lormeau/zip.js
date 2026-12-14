@@ -10760,7 +10760,7 @@ function detach(entry) {
 }
 
 function forwardAbort(signal, abortController) {
-	if (!checkSignalOption(signal)) {
+	if (!signal) {
 		return () => { };
 	}
 	if (signal.aborted) {
@@ -11175,7 +11175,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	const readerOptions = checkReaderOptions(options.readerOptions);
 	const abortController = new AbortController();
 	const { signal } = abortController;
-	const releaseSignal = forwardAbort(options.signal, abortController);
+	const sourceSignal = checkSignalOption(options.signal);
 	const getDataOptions = Object.assign({}, options, readerOptions, {
 		signal,
 		filter: UNDEFINED_VALUE,
@@ -11191,6 +11191,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	let availableWriters = getConfiguration().maxWorkers;
 	let exportAborted = false;
 	let writtenSize = 0;
+	const releaseSignal = forwardAbort(sourceSignal, abortController);
 	try {
 		if (onstart) {
 			await callHandler(onstart, totalSize);

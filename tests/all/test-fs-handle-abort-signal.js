@@ -14,8 +14,23 @@ export { test };
 
 async function test() {
 	await abortedBeforeExport();
+	await abortedDuringFilter();
 	await abortedDuringExport();
 	await zip.terminateWorkers();
+}
+
+async function abortedDuringFilter() {
+	const fs = new zip.ZipFS();
+	fs.addText("file.txt", "content");
+	const controller = new AbortController();
+	const error = await captureError(() => fs.exportFileSystemHandle({}, {
+		signal: controller.signal,
+		async filter() {
+			controller.abort(new Error(USER_ABORT_MESSAGE));
+			return true;
+		}
+	}));
+	assertUserAbort(error, "aborted during filter");
 }
 
 async function abortedBeforeExport() {
