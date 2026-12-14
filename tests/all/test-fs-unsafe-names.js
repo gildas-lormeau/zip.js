@@ -1,7 +1,8 @@
 import * as zip from "../zip-lib.js";
 
-const UNSAFE_NAMES = ["..", "../file.txt", "folder/../file.txt", "folder/sub/..", "..\\file.txt", "folder\\..\\file.txt", "folder/..\\file.txt"];
-const SAFE_NAMES = ["a..b.txt", "..hidden", "trailing..", "...", "folder/.../file.txt"];
+const UNSAFE_NAMES = ["..", "../file.txt", "folder/../file.txt", "folder/sub/..", "..\\file.txt", "folder\\..\\file.txt", "folder/..\\file.txt",
+	"C:file.txt", "c:", "Z:/file.txt", "folder/C:file.txt", "\\file.txt", "\\\\server\\share", "folder/\\file.txt"];
+const SAFE_NAMES = ["a..b.txt", "..hidden", "trailing..", "...", "folder/.../file.txt", "file:name.txt", "1:file.txt", "folder\\file.txt", "folder/sub\\file.txt"];
 
 export { test };
 

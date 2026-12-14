@@ -142,6 +142,7 @@
 	const SYMBOL_ASYNC_DISPOSE = Symbol.asyncDispose || Symbol();
 	const GET_LOCAL_METADATA = Symbol();
 	const PARENT_DIRECTORY_REGEXP = /(^|[\\/])\.\.([\\/]|$)/;
+	const DRIVE_LETTER_REGEXP = /^[a-zA-Z]:/;
 
 	/*
 	 Copyright (c) 2022 Gildas Lormeau. All rights reserved.
@@ -4829,7 +4830,6 @@
 	const WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD = "mismatched local file header (compression method)";
 	const WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES = "mismatched local file header (crc32 or sizes)";
 	const MAX_KNOWN_VERSION = 63;
-	const DRIVE_LETTER_REGEXP = /^[a-zA-Z]:/;
 	const CHARSET_UTF8 = "utf-8";
 	const PROPERTY_NAME_UTF8_SUFFIX = "UTF8";
 	const CHARSET_CP437 = "cp437";
@@ -12119,7 +12119,7 @@
 	}
 
 	function checkEntryName(name) {
-		if (PARENT_DIRECTORY_REGEXP.test(name)) {
+		if (PARENT_DIRECTORY_REGEXP.test(name) || name.split("/").some(pathPart => pathPart.startsWith("\\") || DRIVE_LETTER_REGEXP.test(pathPart))) {
 			const error = new Error(ERR_UNSAFE_FILENAME);
 			error.filename = name;
 			throw error;

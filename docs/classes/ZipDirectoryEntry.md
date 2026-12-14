@@ -15,9 +15,11 @@ components, exactly like the filename of an imported entry, so `addText("a/b.txt
 `"b.txt"` to the `"a"` directory and creates that directory when it does not exist. Empty
 components and `"."` components are ignored. The directories created that way are navigable like
 any other entry. They are omitted from the ZIP unless given metadata with [ZipEntry#setOptions](ZipEntry.md#setoptions).
-A name holding a `".."` component, delimited by slashes or by backslashes, throws an
-[ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) error before anything is added, since it would be written as a parent
-directory.
+A name holding a `".."` component, delimited by slashes or by backslashes, or a component starting
+with a drive letter (e.g. `"C:"`) or with a backslash, throws an [ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) error
+before anything is added. Extracting such a name would leave the target directory, and any component
+can start an exported filename, e.g. after a move or with
+[ZipDirectoryEntryExportOptions#relativePath](../interfaces/ZipDirectoryEntryExportOptions.md#relativepath).
 
 ## Extends
 
@@ -1177,8 +1179,9 @@ A name holding `"/"` is split into path components, like the name passed to a
 `{@link ZipDirectoryEntry}#add*()` method, so it moves the entry into the directories it names,
 creating them when they do not exist. Renaming an entry to the name it already has does nothing.
 Renaming it onto an existing sibling throws an [ERR\_ENTRY\_EXISTS](../variables/ERR_ENTRY_EXISTS.md) error, and renaming it
-into itself or into one of its descendants throws. A name holding a `".."` component throws an
-[ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) error, as it does with the `{@link ZipDirectoryEntry}#add*()` methods.
+into itself or into one of its descendants throws. A name rejected by the
+`{@link ZipDirectoryEntry}#add*()` methods, e.g. one holding a `".."` component, throws an
+[ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) error here too.
 
 #### Inherited from
 
