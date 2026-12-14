@@ -4102,7 +4102,8 @@ export class ZipEntry {
    * `{@link ZipDirectoryEntry}#add*()` method, so it moves the entry into the directories it names,
    * creating them when they do not exist. Renaming an entry to the name it already has does nothing.
    * Renaming it onto an existing sibling throws an {@link ERR_ENTRY_EXISTS} error, and renaming it
-   * into itself or into one of its descendants throws.
+   * into itself or into one of its descendants throws. A name holding a `".."` component throws an
+   * {@link ERR_UNSAFE_FILENAME} error, as it does with the `{@link ZipDirectoryEntry}#add*()` methods.
    *
    * @param name The new name of the entry.
    */
@@ -4282,6 +4283,9 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
  * `"b.txt"` to the `"a"` directory and creates that directory when it does not exist. Empty
  * components and `"."` components are ignored. The directories created that way are navigable like
  * any other entry. They are omitted from the ZIP unless given metadata with {@link ZipEntry#setOptions}.
+ * A name holding a `".."` component, delimited by slashes or by backslashes, throws an
+ * {@link ERR_UNSAFE_FILENAME} error before anything is added, since it would be written as a parent
+ * directory.
  */
 export class ZipDirectoryEntry extends ZipEntry {
   /**
@@ -5586,8 +5590,9 @@ export const ERR_ENCRYPTED_CENTRAL_DIRECTORY: string;
  * Unsafe filename error
  *
  * @remarks Thrown when reading an archive containing an entry whose filename is rejected by
- * {@link GetEntriesOptions#filenameValidation}. The thrown error carries the offending name in its `filename`
- * property.
+ * {@link GetEntriesOptions#filenameValidation}, and by the `{@link ZipDirectoryEntry}#add*()` methods and
+ * {@link ZipEntry#rename} when the name holds a `".."` component. The thrown error carries the offending
+ * name in its `filename` property.
  */
 export const ERR_UNSAFE_FILENAME: string;
 /**

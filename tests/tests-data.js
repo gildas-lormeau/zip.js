@@ -178,6 +178,7 @@ export default ([
 	{ title: "Filesystem HTTP import", script: "./test-fs-http-import.js" },
 	{ title: "Filesystem import edge cases", script: "./test-fs-import-edge-cases.js" },
 	{ title: "Filesystem child names", script: "./test-fs-child-names.js" },
+	{ title: "Filesystem unsafe names", script: "./test-fs-unsafe-names.js" },
 	{ title: "Filesystem duplicate filenames", script: "./test-fs-duplicates.js" },
 	{ title: "Filesystem replace content", script: "./test-fs-replace-content.js" },
 	{ title: "Filesystem implicit directory export", script: "./test-fs-implicit-directory-export.js" },
