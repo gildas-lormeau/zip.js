@@ -764,7 +764,9 @@ The password used to decrypt the content of the entry (raw).
 
 Cancels listing and importing entries. Cancellation restores the previous tree and rejects
 with the abort reason unchanged. This signal does not apply to subsequent reads of the
-imported entries.
+imported entries. A signal passed to the constructor of a [ZipReader](../classes/ZipReader.md) given to
+[ZipDirectoryEntry#importZip](../classes/ZipDirectoryEntry.md#importzip) is different: it cancels the import when this option is not
+set, and it keeps applying to the reads of the entries, as for any [ZipReader](../classes/ZipReader.md).
 
 The import does not yield to the event loop between entries. An application that must repaint
 its progress or handle a user's cancellation during a very large import can pass an asynchronous

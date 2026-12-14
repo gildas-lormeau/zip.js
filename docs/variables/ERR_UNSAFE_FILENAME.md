@@ -14,5 +14,6 @@ Unsafe filename error
 
 Thrown when reading an archive containing an entry whose filename is rejected by
 [GetEntriesOptions#filenameValidation](../interfaces/GetEntriesOptions.md#filenamevalidation), and by the `{@link ZipDirectoryEntry}#add*()` methods and
-[ZipEntry#rename](../classes/ZipEntry.md#rename) when the name holds a `".."` component or a component starting with a drive
-letter or a backslash. The thrown error carries the offending name in its `filename` property.
+[ZipEntry#rename](../classes/ZipEntry.md#rename) when the name holds a `".."` component, and by them and [ZipFS#move](../classes/ZipFS.md#move)
+when a name placed at the root starts with a letter followed by a colon or with a backslash. The thrown
+error carries the offending name in its `filename` property.

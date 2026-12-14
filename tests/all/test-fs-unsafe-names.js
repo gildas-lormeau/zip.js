@@ -1,7 +1,10 @@
+/* global Blob */
+
 import * as zip from "../zip-lib.js";
 
-const UNSAFE_NAMES = ["..", "../file.txt", "folder/../file.txt", "folder/sub/..", "..\\file.txt", "folder\\..\\file.txt", "folder/..\\file.txt",
-	"C:file.txt", "c:", "Z:/file.txt", "folder/C:file.txt", "\\file.txt", "\\\\server\\share", "folder/\\file.txt"];
+const PARENT_NAMES = ["..", "../file.txt", "folder/../file.txt", "folder/sub/..", "..\\file.txt", "folder\\..\\file.txt", "folder/..\\file.txt"];
+const ABSOLUTE_NAMES = ["C:file.txt", "c:", "Z:/file.txt", "./C:file.txt", "\\file.txt", "\\\\server\\share"];
+const NESTED_NAMES = ["folder/C:file.txt", "folder/\\file.txt", "folder/A:B test.txt"];
 const SAFE_NAMES = ["a..b.txt", "..hidden", "trailing..", "...", "folder/.../file.txt", "file:name.txt", "1:file.txt", "folder\\file.txt", "folder/sub\\file.txt"];
 
 export { test };
@@ -9,43 +12,72 @@ export { test };
 async function test() {
 	zip.configure({ useWebWorkers: false });
 	try {
-		addRejectsParentComponents();
-		renameRejectsParentComponents();
-		namesWithDotsStayAccepted();
-		await tolerantImportIsUnchanged();
+		addRejectsUnsafeNames();
+		renameRejectsUnsafeNames();
+		moveRejectsAbsoluteNamesAtTheRoot();
+		safeNamesStayAccepted();
+		await nestedFileSystemNamesStayAccepted();
+		await importsFollowFilenameValidation();
 	} finally {
 		zip.resetConfiguration();
 	}
 }
 
-function addRejectsParentComponents() {
+function addRejectsUnsafeNames() {
 	const fs = new zip.ZipFS();
 	const folder = fs.addDirectory("existing");
-	for (const name of UNSAFE_NAMES) {
+	for (const name of PARENT_NAMES) {
 		expectUnsafe(() => folder.addText(name, "content"), name);
 		expectUnsafe(() => folder.addDirectory(name), name);
 		expectUnsafe(() => fs.addUint8Array(name, new Uint8Array(1)), name);
 	}
+	for (const name of ABSOLUTE_NAMES) {
+		expectUnsafe(() => fs.addText(name, "content"), name);
+		expectUnsafe(() => fs.root.addDirectory(name), name);
+	}
 	if (folder.children.length || fs.children.length != 1) {
 		throw new Error("a rejected name created entries");
 	}
+	ABSOLUTE_NAMES.concat(NESTED_NAMES).forEach((name, index) => folder.addDirectory("nested" + index).addText(name, "content"));
 }
 
-function renameRejectsParentComponents() {
+function renameRejectsUnsafeNames() {
 	const fs = new zip.ZipFS();
 	const folder = fs.addDirectory("folder");
-	const entry = folder.addText("file.txt", "content");
-	const detached = entry.clone();
-	for (const name of UNSAFE_NAMES) {
-		expectUnsafe(() => entry.rename(name), name);
-		expectUnsafe(() => detached.rename(name), name);
+	const nested = folder.addText("file.txt", "content");
+	const atRoot = fs.addText("root.txt", "content");
+	for (const name of PARENT_NAMES) {
+		expectUnsafe(() => nested.rename(name), name);
+		expectUnsafe(() => atRoot.rename(name), name);
 	}
-	if (entry.name != "file.txt" || entry.parent !== folder || detached.name != "file.txt" || fs.children.length != 1 || folder.children.length != 1) {
+	for (const name of ABSOLUTE_NAMES) {
+		expectUnsafe(() => atRoot.rename(name), name);
+	}
+	if (nested.name != "file.txt" || atRoot.name != "root.txt" || fs.children.length != 2 || folder.children.length != 1) {
 		throw new Error("a rejected rename changed the tree");
+	}
+	nested.rename("C:file.txt");
+	atRoot.rename("sub/C:file.txt");
+	if (fs.find("folder/C:file.txt") !== nested || fs.find("sub/C:file.txt") !== atRoot) {
+		throw new Error("a nested name starting with a drive letter must be accepted");
 	}
 }
 
-function namesWithDotsStayAccepted() {
+function moveRejectsAbsoluteNamesAtTheRoot() {
+	const fs = new zip.ZipFS();
+	const folder = fs.addDirectory("folder");
+	const entry = folder.addText("C:file.txt", "content");
+	expectUnsafe(() => fs.move(entry, fs.root), "C:file.txt");
+	if (entry.parent !== folder) {
+		throw new Error("a rejected move changed the tree");
+	}
+	fs.move(entry, fs.addDirectory("other"));
+	if (fs.find("other/C:file.txt") !== entry) {
+		throw new Error("moving a nested name between directories must work");
+	}
+}
+
+function safeNamesStayAccepted() {
 	const fs = new zip.ZipFS();
 	for (const name of SAFE_NAMES) {
 		if (fs.addText(name, "content").getFullname() != name) {
@@ -59,23 +91,55 @@ function namesWithDotsStayAccepted() {
 	}
 }
 
-async function tolerantImportIsUnchanged() {
-	const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter());
-	await writer.add("../outside.txt", new zip.TextReader("content"));
-	const data = await writer.close();
+async function nestedFileSystemNamesStayAccepted() {
 	const fs = new zip.ZipFS();
-	await fs.importUint8Array(data, { filenameValidation: "tolerant" });
-	if (!fs.find("../outside.txt")) {
+	await fs.addFileSystemHandle({
+		kind: "directory",
+		name: "folder",
+		async *values() {
+			yield {
+				kind: "file",
+				name: "A:B test.txt",
+				getFile() {
+					return Object.assign(new Blob(["content"]), { name: "A:B test.txt" });
+				}
+			};
+		}
+	});
+	if (!fs.find("folder/A:B test.txt")) {
+		throw new Error("a file name holding a colon must be added from a directory");
+	}
+}
+
+async function importsFollowFilenameValidation() {
+	const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	for (const name of ["dir/C:x", "dir/\\x", "dir/x:y.txt"]) {
+		await writer.add(name, new zip.TextReader("content"));
+	}
+	const nestedData = await writer.close();
+	const nestedFs = new zip.ZipFS();
+	await nestedFs.importUint8Array(nestedData);
+	if (nestedFs.find("dir").children.length != 3) {
+		throw new Error("the default import must accept names the reader accepts");
+	}
+	const unsafeWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	for (const name of ["../outside.txt", "C:x", "\\x", "x/..", "dir/a\\..\\b"]) {
+		await unsafeWriter.add(name, new zip.TextReader("content"));
+	}
+	const unsafeData = await unsafeWriter.close();
+	const tolerantFs = new zip.ZipFS();
+	await tolerantFs.importUint8Array(unsafeData, { filenameValidation: "tolerant" });
+	if (!tolerantFs.find("../outside.txt") || !tolerantFs.find("C:x") || !tolerantFs.find("\\x") || !tolerantFs.find("dir/a\\..\\b")) {
 		throw new Error("a tolerant import must keep accepting any name");
 	}
 	let error;
 	try {
-		await new zip.ZipFS().importUint8Array(data);
+		await new zip.ZipFS().importUint8Array(unsafeData);
 	} catch (caught) {
 		error = caught;
 	}
 	if (!error || error.message != zip.ERR_UNSAFE_FILENAME) {
-		throw new Error("the default import must keep rejecting the name");
+		throw new Error("the default import must keep rejecting unsafe names");
 	}
 }
 

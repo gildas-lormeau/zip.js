@@ -10492,7 +10492,9 @@ class ZipEntry {
 	rename(name) {
 		const zipEntry = this;
 		checkTree(zipEntry.fs, zipEntry);
-		checkEntryName(name);
+		if (name !== zipEntry.name) {
+			checkEntryName(zipEntry.parent, name);
+		}
 		let parent = zipEntry.parent;
 		if (parent) {
 			const path = splitPath(name);
@@ -10893,7 +10895,7 @@ class ZipDirectoryEntry extends ZipEntry {
 							throw new Error(ERR_DUPLICATE_IMPORTED_ENTRY);
 						}
 					}
-					importedEntries.push(addChild(parent, name, {
+					importedEntries.push(createChild(parent, name, {
 						data: entry,
 						Reader: getZipBlobReader(Object.assign({}, options), passwordState),
 						uncompressedSize: options.passThrough ? entry.compressedSize : entry.uncompressedSize,
@@ -11109,6 +11111,9 @@ class ZipFS {
 								throw new Error(ERR_ENTRY_EXISTS);
 							}
 						} else {
+							if (destination == this.root && isAbsolutePathPart(entry.name)) {
+								throwUnsafeFilename(entry.name);
+							}
 							detach(entry);
 							attach(destination, entry);
 							registerEntries(this, entry);
@@ -12103,7 +12108,13 @@ function registerEntries(fs, entry) {
 
 function addChild(parent, name, params, directory) {
 	if (parent.directory) {
-		checkEntryName(name);
+		checkEntryName(parent, name);
+	}
+	return createChild(parent, name, params, directory);
+}
+
+function createChild(parent, name, params, directory) {
+	if (parent.directory) {
 		const path = splitPath(name);
 		if (path) {
 			name = path.pop();
@@ -12115,12 +12126,21 @@ function addChild(parent, name, params, directory) {
 	}
 }
 
-function checkEntryName(name) {
-	if (PARENT_DIRECTORY_REGEXP.test(name) || name.split("/").some(pathPart => pathPart.startsWith("\\") || DRIVE_LETTER_REGEXP.test(pathPart))) {
-		const error = new Error(ERR_UNSAFE_FILENAME);
-		error.filename = name;
-		throw error;
+function checkEntryName(parent, name) {
+	const firstPathPart = parent && parent == parent.fs.root ? name.split("/").find(pathPart => pathPart != "" && pathPart != ".") : UNDEFINED_VALUE;
+	if (PARENT_DIRECTORY_REGEXP.test(name) || (firstPathPart && isAbsolutePathPart(firstPathPart))) {
+		throwUnsafeFilename(name);
 	}
+}
+
+function isAbsolutePathPart(pathPart) {
+	return pathPart.startsWith("\\") || DRIVE_LETTER_REGEXP.test(pathPart);
+}
+
+function throwUnsafeFilename(name) {
+	const error = new Error(ERR_UNSAFE_FILENAME);
+	error.filename = name;
+	throw error;
 }
 
 function checkDuplicatesOption(duplicates) {

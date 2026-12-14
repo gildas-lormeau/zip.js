@@ -15,11 +15,13 @@ components, exactly like the filename of an imported entry, so `addText("a/b.txt
 `"b.txt"` to the `"a"` directory and creates that directory when it does not exist. Empty
 components and `"."` components are ignored. The directories created that way are navigable like
 any other entry. They are omitted from the ZIP unless given metadata with [ZipEntry#setOptions](ZipEntry.md#setoptions).
-A name holding a `".."` component, delimited by slashes or by backslashes, or a component starting
-with a drive letter (e.g. `"C:"`) or with a backslash, throws an [ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) error
-before anything is added. Extracting such a name would leave the target directory, and any component
-can start an exported filename, e.g. after a move or with
-[ZipDirectoryEntryExportOptions#relativePath](../interfaces/ZipDirectoryEntryExportOptions.md#relativepath).
+A name holding a `".."` component, delimited by slashes or by backslashes, throws an
+[ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) error before anything is added. So does a name added to the root whose
+first component starts with a letter followed by a colon (e.g. `"C:"`) or with a backslash, since
+the exported filename would then be absolute on Windows. These components are accepted below the
+root, where they are not at the start of the exported filename, except when exporting with
+[ZipDirectoryEntryExportOptions#relativePath](../interfaces/ZipDirectoryEntryExportOptions.md#relativepath). Imports are not affected: they follow
+[GetEntriesOptions#filenameValidation](../interfaces/GetEntriesOptions.md#filenamevalidation).
 
 ## Extends
 

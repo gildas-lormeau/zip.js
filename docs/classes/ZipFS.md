@@ -1143,6 +1143,11 @@ The [ZipDirectoryEntry](ZipDirectoryEntry.md) instance.
 [ERR\_INVALID\_FS\_ENTRY](../variables/ERR_INVALID_FS_ENTRY.md) if either entry belongs to a different filesystem,
 a previous root or a rolled-back import.
 
+#### Throws
+
+[ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) if the destination is the root and the name of the entry
+starts with a letter followed by a colon or with a backslash.
+
 ***
 
 ### remove()

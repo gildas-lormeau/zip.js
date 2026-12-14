@@ -4284,11 +4284,13 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
  * `"b.txt"` to the `"a"` directory and creates that directory when it does not exist. Empty
  * components and `"."` components are ignored. The directories created that way are navigable like
  * any other entry. They are omitted from the ZIP unless given metadata with {@link ZipEntry#setOptions}.
- * A name holding a `".."` component, delimited by slashes or by backslashes, or a component starting
- * with a drive letter (e.g. `"C:"`) or with a backslash, throws an {@link ERR_UNSAFE_FILENAME} error
- * before anything is added. Extracting such a name would leave the target directory, and any component
- * can start an exported filename, e.g. after a move or with
- * {@link ZipDirectoryEntryExportOptions#relativePath}.
+ * A name holding a `".."` component, delimited by slashes or by backslashes, throws an
+ * {@link ERR_UNSAFE_FILENAME} error before anything is added. So does a name added to the root whose
+ * first component starts with a letter followed by a colon (e.g. `"C:"`) or with a backslash, since
+ * the exported filename would then be absolute on Windows. These components are accepted below the
+ * root, where they are not at the start of the exported filename, except when exporting with
+ * {@link ZipDirectoryEntryExportOptions#relativePath}. Imports are not affected: they follow
+ * {@link GetEntriesOptions#filenameValidation}.
  */
 export class ZipDirectoryEntry extends ZipEntry {
   /**
@@ -4816,7 +4818,9 @@ export interface ZipDirectoryEntryImportOptions
   /**
    * Cancels listing and importing entries. Cancellation restores the previous tree and rejects
    * with the abort reason unchanged. This signal does not apply to subsequent reads of the
-   * imported entries.
+   * imported entries. A signal passed to the constructor of a {@link ZipReader} given to
+   * {@link ZipDirectoryEntry#importZip} is different: it cancels the import when this option is not
+   * set, and it keeps applying to the reads of the entries, as for any {@link ZipReader}.
    *
    * The import does not yield to the event loop between entries. An application that must repaint
    * its progress or handle a user's cancellation during a very large import can pass an asynchronous
@@ -5224,6 +5228,9 @@ export class ZipFS {
    * @throws {@link ERR_INVALID_FS_ENTRY} if either entry belongs to a different filesystem,
    * a previous root or a rolled-back import.
    *
+   * @throws {@link ERR_UNSAFE_FILENAME} if the destination is the root and the name of the entry
+   * starts with a letter followed by a colon or with a backslash.
+   *
    * @param entry The {@link ZipEntry} instance to move.
    * @param destination The {@link ZipDirectoryEntry} instance.
    */
@@ -5594,8 +5601,9 @@ export const ERR_ENCRYPTED_CENTRAL_DIRECTORY: string;
  *
  * @remarks Thrown when reading an archive containing an entry whose filename is rejected by
  * {@link GetEntriesOptions#filenameValidation}, and by the `{@link ZipDirectoryEntry}#add*()` methods and
- * {@link ZipEntry#rename} when the name holds a `".."` component or a component starting with a drive
- * letter or a backslash. The thrown error carries the offending name in its `filename` property.
+ * {@link ZipEntry#rename} when the name holds a `".."` component, and by them and {@link ZipFS#move}
+ * when a name placed at the root starts with a letter followed by a colon or with a backslash. The thrown
+ * error carries the offending name in its `filename` property.
  */
 export const ERR_UNSAFE_FILENAME: string;
 /**
