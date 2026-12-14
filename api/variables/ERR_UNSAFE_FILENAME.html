@@ -16,11 +16,13 @@
 <div class="tsd-comment tsd-typography">
 <div class="tsd-tag-remarks">
 <h4 class="tsd-anchor-link" id="remarks">Remarks<a href="#remarks" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>Thrown when reading an archive containing an entry whose filename is rejected by
-<a href="../interfaces/GetEntriesOptions.html#filenamevalidation" class="tsd-kind-property">GetEntriesOptions#filenameValidation</a>. The thrown error carries the offending name in its <code>filename</code>
-property.</p>
+<a href="../interfaces/GetEntriesOptions.html#filenamevalidation" class="tsd-kind-property">GetEntriesOptions#filenameValidation</a>, and by the <code>{@link ZipDirectoryEntry}#add*()</code> methods and
+<a href="../classes/ZipEntry.html#rename" class="tsd-kind-method">ZipEntry#rename</a> when the name holds a <code>&quot;..&quot;</code> component, and by them and <a href="../classes/ZipFS.html#move" class="tsd-kind-method">ZipFS#move</a>
+when a name placed at the root starts with a letter followed by a colon or with a backslash. The thrown
+error carries the offending name in its <code>filename</code> property.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5b6caf65b0f7910d579f40485acfdf9b39113a9e/index.d.ts#L5551">index.d.ts:5551</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/2580ae0e4b057ed367d49abcbc7d40f1d556d08d/index.d.ts#L5609">index.d.ts:5609</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
