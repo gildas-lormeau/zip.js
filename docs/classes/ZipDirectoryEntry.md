@@ -779,8 +779,11 @@ Unlike [ZipFS#entries](ZipFS.md#entries), the directory itself is not included a
 
 Computes the exact size in bytes of the zip file that `export*()` would produce for the entry
 and its descendants, without reading or compressing file contents. For files imported from
-a ZIP, the calculation may read local headers to account for timestamps and Unix ownership
-fields missing from the central directory. Remote archives may require extra range requests.
+a ZIP, the calculation reads the local header of each file on every call, to account for
+timestamps and Unix ownership fields missing from the central directory. With a remote archive,
+this costs one or two range requests per file. These reads can fail like the export would,
+e.g. with [ERR\_LOCAL\_FILE\_HEADER\_NOT\_FOUND](../variables/ERR_LOCAL_FILE_HEADER_NOT_FOUND.md) on a damaged archive, or with a local header
+validation error when [ZipReaderOptions#checkLocalDirectory](../interfaces/ZipReaderOptions.md#checklocaldirectory) is set.
 
 Pass the same options object that will be passed to the export method, otherwise the result
 will not match. The computation assumes the export creates the writer, where `bufferedWrite`

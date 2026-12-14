@@ -4656,8 +4656,11 @@ export class ZipDirectoryEntry extends ZipEntry {
   /**
    * Computes the exact size in bytes of the zip file that `export*()` would produce for the entry
    * and its descendants, without reading or compressing file contents. For files imported from
-   * a ZIP, the calculation may read local headers to account for timestamps and Unix ownership
-   * fields missing from the central directory. Remote archives may require extra range requests.
+   * a ZIP, the calculation reads the local header of each file on every call, to account for
+   * timestamps and Unix ownership fields missing from the central directory. With a remote archive,
+   * this costs one or two range requests per file. These reads can fail like the export would,
+   * e.g. with {@link ERR_LOCAL_FILE_HEADER_NOT_FOUND} on a damaged archive, or with a local header
+   * validation error when {@link ZipReaderOptions#checkLocalDirectory} is set.
    *
    * Pass the same options object that will be passed to the export method, otherwise the result
    * will not match. The computation assumes the export creates the writer, where `bufferedWrite`
