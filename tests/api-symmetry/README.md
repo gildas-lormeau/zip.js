@@ -148,9 +148,13 @@ against the constants the library exports rather than their own, which they do n
 worker builds reaches the caller through the worker protocol, which forwards its text, so it has to be
 identifiable exactly as if the main thread had built it.
 
-It also checks that every name a build exports is declared in `index.d.ts`, that every error constant
-declared there is exported by some entry point, and that each built file exposes exactly what its source
-entry point does, which catches an export that did not survive bundling.
+It also checks that every name a build exports is declared in `index.d.ts`, that every value declared
+there, i.e. a constant, a class or a function, is exported by some entry point, and that each built file
+exposes exactly what its source entry point does, which catches an export that did not survive bundling.
+A declared value that nothing exports compiles in the caller's code and fails when it runs: it is what a
+removed or renamed export leaves behind, and what a type written as a value looks like. The `./worker`
+entry point registers its message listener as it is imported, so its exports are read from the export
+statements of its source.
 
 `lib/zip-core-reader.js` and `lib/zip-core-writer.js` are exempt from the reachability rule. They are
 halves meant to be composed, `lib/zip-core-base.js` re-exports both, and no build ships one without the

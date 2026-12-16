@@ -28,9 +28,15 @@
 // that does not match the sources, so this is not a staleness check: it catches a build in which an export
 // present in the source did not survive bundling.
 //
-// The "./worker" entry point, i.e. lib/core/web-worker-base.js, is the one surface left out. It registers its
-// message listener as it is imported, so reading its exports needs a worker scope rather than this one, and
-// tests/types/test-codec-types.ts is what covers the single function it exports.
+// The promise is checked from the other side as well: every value index.d.ts declares, i.e. a constant, a class
+// or a function, is exported by at least one entry point. A declaration that nothing exports compiles in the
+// caller's code and fails when it runs. It is what a removed or renamed export leaves behind, and what a type
+// written as a value looks like, as `export class CompressionStreamLike` did before it became `export type`.
+//
+// The "./worker" entry point, i.e. lib/core/web-worker-base.js, registers its message listener as it is
+// imported, so reading its exports that way needs a worker scope rather than this one. Its export statements
+// are read from its source instead, and tests/types/test-codec-types.ts covers the type of the single function
+// it exports.
 //
 // Run with: npm run test-api-exports
 
@@ -72,6 +78,7 @@ const WORKER_ENTRY_POINTS = [
 	"lib/core/web-worker-wasm.js",
 	"lib/core/web-worker-native.js"
 ];
+const WORKER_API_ENTRY_POINT = "lib/core/web-worker-base.js";
 const CONSTANT_NAME = /^(?:ERR|WARNING)_[A-Z0-9_]+$/;
 // the first argument of an error, when it is written out rather than computed: a double-quoted literal, or a
 // name. A message forwarded from elsewhere, e.g. new Error(error.message || ERROR_EVENT_TYPE), is not a message
@@ -93,6 +100,7 @@ const exportedNames = new Map();
 for (const file of [...ENTRY_POINTS.flatMap(({ source, builds }) => [source, ...builds]), ...FRAGMENTS]) {
 	exportedNames.set(file, await collectExports(file));
 }
+exportedNames.set(WORKER_API_ENTRY_POINT, collectExportStatements(WORKER_API_ENTRY_POINT));
 const definitions = collectConstantDefinitions();
 const publicConstants = new Set([...exportedNames.values()].flatMap(names => [...names]).filter(name => CONSTANT_NAME.test(name)));
 
@@ -100,7 +108,7 @@ checkDeclared();
 checkReachableConstants();
 checkBuiltMessages();
 checkBuildsMatchTheirSource();
-checkDeclaredConstantsAreExported();
+checkDeclarationsAreExported();
 checkDecisionsStillApply();
 summarize();
 
@@ -122,6 +130,12 @@ async function collectExports(file) {
 	const moduleExports = {};
 	new Function("exports", "module", "define", "require", readFileSync(ROOT + file, "utf8"))(moduleExports, { exports: moduleExports }, undefined, undefined);
 	return new Set(Object.keys(moduleExports));
+}
+
+function collectExportStatements(file) {
+	const source = readFileSync(ROOT + file, "utf8");
+	return new Set([...source.matchAll(/^export (?:async )?(?:function|class|const|let|var) ([A-Za-z_$][\w$]*)|^export \{([^}]*)\}/gm)]
+		.flatMap(([, name, list]) => name ? [name] : list.split(",").map(item => item.trim().split(/\s+as\s+/).pop()).filter(Boolean)));
 }
 
 function collectConstantDefinitions() {
@@ -255,9 +269,10 @@ function checkBuildsMatchTheirSource() {
 	});
 }
 
-function checkDeclaredConstantsAreExported() {
+function checkDeclarationsAreExported() {
+	const exported = new Set([...exportedNames.values()].flatMap(names => [...names]));
 	declared.forEach(name => {
-		if (CONSTANT_NAME.test(name) && !publicConstants.has(name)) {
+		if (!exported.has(name)) {
 			failures.push(`index.d.ts declares ${name} and no entry point exports it`);
 		}
 	});
