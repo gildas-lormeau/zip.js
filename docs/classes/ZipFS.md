@@ -6,6 +6,24 @@
 
 # Class: ZipFS
 
+Represents a Filesystem instance.
+
+## Example
+
+Here is an example showing how to create and read a zip file containing a compressed text file:
+```
+const TEXT_CONTENT = "Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.";
+const FILENAME = "lorem.txt";
+const BLOB = new Blob([TEXT_CONTENT], { type: zip.getMimeType(FILENAME) });
+let zipFs = new zip.ZipFS();
+zipFs.addBlob("lorem.txt", BLOB);
+const zippedBlob = await zipFs.exportBlob();
+zipFs = new zip.ZipFS();
+await zipFs.importBlob(zippedBlob);
+const firstEntry = zipFs.children[0];
+const unzippedBlob = await firstEntry.getBlob(zip.getMimeType(firstEntry.name));
+```
+
 ## Extends
 
 - `Pick`\<[`ZipDirectoryEntry`](ZipDirectoryEntry.md), `"getChildByName"` \| `"getChildren"` \| `"addDirectory"` \| `"addText"` \| `"addBlob"` \| `"addData64URI"` \| `"addUint8Array"` \| `"addHttpContent"` \| `"addReadable"` \| `"addFile"` \| `"addFileSystemEntry"` \| `"addFileSystemHandle"` \| `"importBlob"` \| `"importData64URI"` \| `"importUint8Array"` \| `"importHttpContent"` \| `"importReadable"` \| `"importZip"` \| `"exportBlob"` \| `"exportData64URI"` \| `"exportUint8Array"` \| `"exportWritable"` \| `"exportFileSystemHandle"` \| `"exportZip"` \| `"getExportedSize"` \| `"isPasswordProtected"` \| `"checkPassword"`\>

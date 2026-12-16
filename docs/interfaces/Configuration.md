@@ -55,7 +55,7 @@ chunk per message, so a larger value costs more memory per entry in progress and
 
 ### CompressionStream?
 
-> `optional` **CompressionStream?**: *typeof* [`CompressionStreamLike`](../classes/CompressionStreamLike.md)
+> `optional` **CompressionStream?**: *typeof* [`CompressionStreamLike`](CompressionStreamLike.md)
 
 The stream implementation used to compress data when `useCompressionStream` is set to `true`.
 
@@ -67,7 +67,7 @@ the global `CompressionStream`, or `false` when the environment does not provide
 
 ### CompressionStreamFallback?
 
-> `optional` **CompressionStreamFallback?**: *typeof* [`CompressionStreamLike`](../classes/CompressionStreamLike.md)
+> `optional` **CompressionStreamFallback?**: *typeof* [`CompressionStreamLike`](CompressionStreamLike.md)
 
 The stream implementation used to compress data when `useCompressionStream` is set to `false`.
 
@@ -81,7 +81,7 @@ the implementation embedded in the entry point that was imported, e.g. the WebAs
 
 ### ~~CompressionStreamZlib?~~
 
-> `optional` **CompressionStreamZlib?**: *typeof* [`CompressionStreamLike`](../classes/CompressionStreamLike.md)
+> `optional` **CompressionStreamZlib?**: *typeof* [`CompressionStreamLike`](CompressionStreamLike.md)
 
 #### Deprecated
 
@@ -127,7 +127,7 @@ configure({
 
 ### DecompressionStream?
 
-> `optional` **DecompressionStream?**: *typeof* [`DecompressionStreamLike`](../classes/DecompressionStreamLike.md)
+> `optional` **DecompressionStream?**: *typeof* [`DecompressionStreamLike`](DecompressionStreamLike.md)
 
 The stream implementation used to decompress data when `useCompressionStream` is set to `true`.
 
@@ -139,7 +139,7 @@ the global `DecompressionStream`, or `false` when the environment does not provi
 
 ### DecompressionStreamFallback?
 
-> `optional` **DecompressionStreamFallback?**: *typeof* [`DecompressionStreamLike`](../classes/DecompressionStreamLike.md)
+> `optional` **DecompressionStreamFallback?**: *typeof* [`DecompressionStreamLike`](DecompressionStreamLike.md)
 
 The stream implementation used to decompress data when `useCompressionStream` is set to `false`.
 
@@ -153,7 +153,7 @@ the implementation embedded in the entry point that was imported, e.g. the WebAs
 
 ### ~~DecompressionStreamZlib?~~
 
-> `optional` **DecompressionStreamZlib?**: *typeof* [`DecompressionStreamLike`](../classes/DecompressionStreamLike.md)
+> `optional` **DecompressionStreamZlib?**: *typeof* [`DecompressionStreamLike`](DecompressionStreamLike.md)
 
 #### Deprecated
 

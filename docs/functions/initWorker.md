@@ -67,13 +67,13 @@ initWorker({ CompressionStreamFallback, DecompressionStreamFallback });
 
 #### CompressionStreamFallback?
 
-*typeof* [`CompressionStreamLike`](../classes/CompressionStreamLike.md)
+*typeof* [`CompressionStreamLike`](../interfaces/CompressionStreamLike.md)
 
 The stream implementation used to compress data when `useCompressionStream` is set to `false` or when `CompressionStream` is unsupported.
 
 #### DecompressionStreamFallback?
 
-*typeof* [`DecompressionStreamLike`](../classes/DecompressionStreamLike.md)
+*typeof* [`DecompressionStreamLike`](../interfaces/DecompressionStreamLike.md)
 
 The stream implementation used to decompress data when `useCompressionStream` is set to `false` or when `DecompressionStream` is unsupported.
 

@@ -4,7 +4,7 @@
 
 [@zip.js/zip.js](../globals.md) / TransformStreamLike
 
-# Class: TransformStreamLike
+# Interface: TransformStreamLike
 
 Represents a generic `TransformStream` class.
 
@@ -16,16 +16,6 @@ Represents a generic `TransformStream` class.
 
 - [`CompressionStreamLike`](CompressionStreamLike.md)
 - [`DecompressionStreamLike`](DecompressionStreamLike.md)
-
-## Constructors
-
-### Constructor
-
-> **new TransformStreamLike**(): `TransformStreamLike`
-
-#### Returns
-
-`TransformStreamLike`
 
 ## Properties
 

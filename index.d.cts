@@ -164,7 +164,7 @@
  * @see {@link https://wicg.github.io/entries-api/#api-entry}
  */
 // deno-lint-ignore no-empty-interface
-interface FileSystemEntryLike {}
+export interface FileSystemEntryLike {}
 
 /**
  * Represents the `FileSystemHandle` class.
@@ -172,7 +172,7 @@ interface FileSystemEntryLike {}
  * @see {@link https://fs.spec.whatwg.org/#api-filesystemhandle}
  */
 // deno-lint-ignore no-empty-interface
-interface FileSystemHandleLike {}
+export interface FileSystemHandleLike {}
 
 /**
  * Represents a generic `TransformStream` class.
@@ -192,6 +192,14 @@ declare class TransformStreamLike {
 
 /**
  * Represents a generic class compressing data, e.g. the native `CompressionStream` class.
+ *
+ * @remarks The class is constructed with `(format, options)`, see {@link CompressionStreamOptions}. It can
+ * declare a static `supportedFormats` property listing the formats it supports, e.g. `["deflate-raw", "gzip"]`,
+ * which the library then reads instead of probing a format by constructing the class. It can also declare a
+ * static `requiresModule` property set to `true` when it cannot be constructed before the module the entry point
+ * loads is ready. The library then waits for the module, uses `CompressionStream` instead when the module fails
+ * to load, and constructs the class with the `"gzip"` format in order to read the CRC-32 of the data from the
+ * trailer, so the class must support that format.
  */
 declare class CompressionStreamLike extends TransformStreamLike {
   /**
@@ -218,6 +226,13 @@ declare class CompressionStreamLike extends TransformStreamLike {
 
 /**
  * Represents a generic class decompressing data, e.g. the native `DecompressionStream` class.
+ *
+ * @remarks The class is constructed with `(format, options)`, see {@link DecompressionStreamOptions}. It can
+ * declare a static `supportedFormats` property listing the formats it supports, e.g.
+ * `["deflate-raw", "deflate64-raw"]`, which the library then reads instead of probing a format by constructing
+ * the class. It can also declare a static `requiresModule` property set to `true` when it cannot be constructed
+ * before the module the entry point loads is ready. The library then waits for the module, and uses
+ * `DecompressionStream` instead when the module fails to load.
  */
 declare class DecompressionStreamLike extends TransformStreamLike {
   /**
@@ -241,6 +256,8 @@ declare class DecompressionStreamLike extends TransformStreamLike {
    */
   constructor(format: string, options?: DecompressionStreamOptions);
 }
+
+export type { TransformStreamLike, CompressionStreamLike, DecompressionStreamLike };
 
 /**
  * The version of zip.js (e.g. `"2.8.59"`), i.e. the `version` declared in the `package.json` file
@@ -1005,7 +1022,7 @@ export class SplitDataReader extends Reader<
 /**
  * Represents a URL stored into a `string`.
  */
-type URLString = string;
+export type URLString = string;
 
 /**
  * Represents a {@link Reader} instance used to fetch data from a URL.
@@ -2878,6 +2895,9 @@ export interface ArchiveWarning {
   filename?: string;
 }
 
+/**
+ * Represents a directory entry in a zip file (Core API).
+ */
 export interface DirectoryEntry extends EntryMetaData {
   /**
    * `true` if the entry is a directory.
@@ -2885,6 +2905,9 @@ export interface DirectoryEntry extends EntryMetaData {
   directory: true;
 }
 
+/**
+ * Represents a file entry in a zip file (Core API).
+ */
 export interface FileEntry extends EntryMetaData {
   /**
    * `false` if the entry is a file.
@@ -3442,6 +3465,9 @@ export interface ZipWriterAppendZipOptions {
   readerOptions?: ZipReaderConstructorOptions;
 }
 
+/**
+ * Represents the options passed to {@link ZipWriter#close} and {@link ZipWriterStream#close}.
+ */
 export interface ZipWriterCloseOptions extends EntryOnprogressOptions {
   /**
    * `true` to use Zip64 to write the entries directory.
@@ -5154,22 +5180,7 @@ export interface ZipDirectoryEntryExportFileSystemHandleOptions
 }
 
 /**
- * Represents a Filesystem instance.
- *
- * @example
- * Here is an example showing how to create and read a zip file containing a compressed text file:
- * ```
- * const TEXT_CONTENT = "Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.";
- * const FILENAME = "lorem.txt";
- * const BLOB = new Blob([TEXT_CONTENT], { type: zip.getMimeType(FILENAME) });
- * let zipFs = new zip.ZipFS();
- * zipFs.addBlob("lorem.txt", BLOB);
- * const zippedBlob = await zipFs.exportBlob();
- * zipFs = new zip.ZipFS();
- * await zipFs.importBlob(zippedBlob);
- * const firstEntry = zipFs.children[0];
- * const unzippedBlob = await firstEntry.getBlob(zip.getMimeType(firstEntry.name));
- * ```
+ * Represents the {@link ZipDirectoryEntry} methods a {@link ZipFS} instance calls on its root directory.
  */
 export interface ZipFS
   extends Pick<
@@ -5203,6 +5214,24 @@ export interface ZipFS
     | "checkPassword"
   > {}
 
+/**
+ * Represents a Filesystem instance.
+ *
+ * @example
+ * Here is an example showing how to create and read a zip file containing a compressed text file:
+ * ```
+ * const TEXT_CONTENT = "Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.";
+ * const FILENAME = "lorem.txt";
+ * const BLOB = new Blob([TEXT_CONTENT], { type: zip.getMimeType(FILENAME) });
+ * let zipFs = new zip.ZipFS();
+ * zipFs.addBlob("lorem.txt", BLOB);
+ * const zippedBlob = await zipFs.exportBlob();
+ * zipFs = new zip.ZipFS();
+ * await zipFs.importBlob(zippedBlob);
+ * const firstEntry = zipFs.children[0];
+ * const unzippedBlob = await firstEntry.getBlob(zip.getMimeType(firstEntry.name));
+ * ```
+ */
 export class ZipFS {
   /**
    * The root directory.
@@ -5655,6 +5684,10 @@ export const ERR_UNDEFINED_COMPRESSION_METHOD: string;
  * published no checksum to carry over.
  */
 export const ERR_UNDEFINED_CRC32: string;
+/**
+ * Undetermined size error (thrown by {@link ZipFS#getExportedSize} and {@link ZipDirectoryEntry#getExportedSize}
+ * when the size of the zip file cannot be computed before it is written)
+ */
 export const ERR_UNDETERMINED_SIZE: string;
 /**
  * Undefined reader error

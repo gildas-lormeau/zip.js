@@ -6,7 +6,7 @@
 
 # Interface: DirectoryEntry
 
-Represents the metadata of an entry in a zip file (Core API).
+Represents a directory entry in a zip file (Core API).
 
 ## Extends
 

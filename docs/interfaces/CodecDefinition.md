@@ -37,7 +37,7 @@ The compression method stored in zip entry headers (e.g. `93` for Zstandard). Th
 
 ### CompressionStream?
 
-> `optional` **CompressionStream?**: *typeof* [`CompressionStreamLike`](../classes/CompressionStreamLike.md)
+> `optional` **CompressionStream?**: *typeof* [`CompressionStreamLike`](CompressionStreamLike.md)
 
 The stream implementation used to compress data, constructed with `(format, options)`, see
 [CompressionStreamOptions](CompressionStreamOptions.md).
@@ -46,7 +46,7 @@ The stream implementation used to compress data, constructed with `(format, opti
 
 ### DecompressionStream?
 
-> `optional` **DecompressionStream?**: *typeof* [`DecompressionStreamLike`](../classes/DecompressionStreamLike.md)
+> `optional` **DecompressionStream?**: *typeof* [`DecompressionStreamLike`](DecompressionStreamLike.md)
 
 The stream implementation used to decompress data, constructed with `(format, options)`, see
 [DecompressionStreamOptions](DecompressionStreamOptions.md).

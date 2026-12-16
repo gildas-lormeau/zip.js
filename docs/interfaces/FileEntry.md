@@ -6,7 +6,7 @@
 
 # Interface: FileEntry
 
-Represents the metadata of an entry in a zip file (Core API).
+Represents a file entry in a zip file (Core API).
 
 ## Extends
 
