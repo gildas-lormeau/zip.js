@@ -272,7 +272,7 @@
     "@eslint/js": "^10.0.1",
     "@rollup/plugin-replace": "^6.0.3",
     "@rollup/plugin-terser": "^1.0.0",
-    "eslint": "^10.8.1",
+    "eslint": "^10.17.0",
     "http-server": "^14.1.1",
     "rollup": "^4.62.4",
     "selenium-webdriver": "^4.47.0",
