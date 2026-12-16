@@ -97,7 +97,7 @@ The number of the disk where the entry data starts.
 
 Always `false` when [EntryMetaData#symlink](#symlink) is `true`: the permissions of a symbolic link
 are not meaningful, Unix systems store them as `0o777`. Always `false` when
-EntryMetaData#directory is `true` too: the execute bits of a directory mean that it can be
+[DirectoryEntry#directory](DirectoryEntry.md#directory) is `true` too: the execute bits of a directory mean that it can be
 searched, and every directory carries them; read [EntryMetaData#unixMode](#unixmode) for the bits themselves.
 
 ***

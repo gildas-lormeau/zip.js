@@ -2583,7 +2583,7 @@ export interface EntryMetaData {
    *
    * Always `false` when {@link EntryMetaData#symlink} is `true`: the permissions of a symbolic link
    * are not meaningful, Unix systems store them as `0o777`. Always `false` when
-   * {@link EntryMetaData#directory} is `true` too: the execute bits of a directory mean that it can be
+   * {@link DirectoryEntry#directory} is `true` too: the execute bits of a directory mean that it can be
    * searched, and every directory carries them; read {@link EntryMetaData#unixMode} for the bits themselves.
    */
   executable: boolean;
@@ -3417,7 +3417,7 @@ export interface ZipWriterAppendZipOptions {
   /**
    * Selects the entries of the zip file to copy: the function is called once per entry, in the order of the
    * central directory, and the entry is copied when it returns (or resolves to) `true`. The function can read
-   * the data of the entry with {@link Entry#getData} to decide: every call completes before any data is copied.
+   * the data of the entry with {@link FileEntry#getData} to decide: every call completes before any data is copied.
    *
    * The second argument is the entry of the current zip which has the same filename, as {@link ZipWriter#add}
    * or a previous call to {@link ZipWriter#appendZip} left it, or `undefined` when there is none. It is the way to
@@ -3457,7 +3457,7 @@ export interface ZipWriterAppendZipOptions {
    * {@link ZipReaderConstructorOptions#strictness} here to copy the entries of a zip file holding unsafe or
    * unusual filenames, {@link ZipReaderConstructorOptions#filenameEncoding} to decode the filenames the
    * duplicate check and the `filter` option see, and {@link ZipReaderConstructorOptions#password} to let
-   * `filter` read the data of encrypted entries with {@link Entry#getData}. The bytes of the entries are copied
+   * `filter` read the data of encrypted entries with {@link FileEntry#getData}. The bytes of the entries are copied
    * as-is whatever the options are.
    *
    * A value which is neither an object nor unset throws an {@link ERR_INVALID_READER_OPTIONS} error.
@@ -4901,7 +4901,7 @@ export interface ZipDirectoryEntryImportOptions
    * The function called for each entry of the zip file to decide whether it is imported.
    *
    * It receives the entry read from the central directory and the entry is imported when it returns (or
-   * resolves to) `true`. The function can read the data of the entry with {@link Entry#getData} to decide,
+   * resolves to) `true`. The function can read the data of the entry with {@link FileEntry#getData} to decide,
    * with the {@link ZipReaderOptions#password} option of the import when the entry is encrypted.
    *
    * @remarks

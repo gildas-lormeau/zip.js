@@ -16,7 +16,7 @@ Represents the options passed to [ZipWriter#appendZip](../classes/ZipWriter.md#a
 
 Selects the entries of the zip file to copy: the function is called once per entry, in the order of the
 central directory, and the entry is copied when it returns (or resolves to) `true`. The function can read
-the data of the entry with Entry#getData to decide: every call completes before any data is copied.
+the data of the entry with [FileEntry#getData](FileEntry.md#getdata) to decide: every call completes before any data is copied.
 
 The second argument is the entry of the current zip which has the same filename, as [ZipWriter#add](../classes/ZipWriter.md#add)
 or a previous call to [ZipWriter#appendZip](../classes/ZipWriter.md#appendzip) left it, or `undefined` when there is none. It is the way to
@@ -78,7 +78,7 @@ cannot be appended as-is: set [ZipReaderConstructorOptions#filenameValidation](G
 [ZipReaderConstructorOptions#strictness](ZipReaderOptions.md#strictness) here to copy the entries of a zip file holding unsafe or
 unusual filenames, [ZipReaderConstructorOptions#filenameEncoding](GetEntriesOptions.md#filenameencoding) to decode the filenames the
 duplicate check and the `filter` option see, and [ZipReaderConstructorOptions#password](ZipReaderOptions.md#password) to let
-`filter` read the data of encrypted entries with Entry#getData. The bytes of the entries are copied
+`filter` read the data of encrypted entries with [FileEntry#getData](FileEntry.md#getdata). The bytes of the entries are copied
 as-is whatever the options are.
 
 A value which is neither an object nor unset throws an [ERR\_INVALID\_READER\_OPTIONS](../variables/ERR_INVALID_READER_OPTIONS.md) error.

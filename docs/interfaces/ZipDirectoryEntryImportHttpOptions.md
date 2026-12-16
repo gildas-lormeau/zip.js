@@ -501,7 +501,7 @@ The value of [GetEntriesOptions#strictness](ZipReaderGetEntriesOptions.md#strict
 The function called for each entry of the zip file to decide whether it is imported.
 
 It receives the entry read from the central directory and the entry is imported when it returns (or
-resolves to) `true`. The function can read the data of the entry with Entry#getData to decide,
+resolves to) `true`. The function can read the data of the entry with [FileEntry#getData](FileEntry.md#getdata) to decide,
 with the [ZipReaderOptions#password](ZipReaderOptions.md#password) option of the import when the entry is encrypted.
 
 #### Parameters
