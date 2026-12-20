@@ -1415,6 +1415,11 @@ class AESEncryptionStream extends TransformStream {
 				controller.enqueue(append(aesCrypto, chunk, output, preamble.length, 0, false));
 			},
 			async flush(controller) {
+				let preamble = EMPTY_UINT8_ARRAY;
+				if (aesCrypto.password) {
+					preamble = await createEncryptionKeys(aesCrypto, aesCrypto.strength, aesCrypto.password);
+					aesCrypto.resolveReady();
+				}
 				const {
 					engine,
 					pendingInput,
@@ -1428,7 +1433,7 @@ class AESEncryptionStream extends TransformStream {
 					const encryptedChunkArray = new Uint8Array(pendingInput);
 					engine.process(encryptedChunkArray, false);
 					const authenticationCode = subarray(engine.digest(), 0, AUTHENTICATION_CODE_LENGTH);
-					controller.enqueue(concat(encryptedChunkArray, authenticationCode));
+					controller.enqueue(concat(preamble, concat(encryptedChunkArray, authenticationCode)));
 				}
 			}
 		});
@@ -1636,11 +1641,9 @@ class ZipCryptoEncryptionStream extends TransformStream {
 				let output;
 				let offset;
 				if (zipCrypto.password || zipCrypto.rawPassword) {
-					zipCrypto.password = zipCrypto.rawPassword = null;
-					const header = getRandomValues(new Uint8Array(HEADER_LENGTH));
-					header[HEADER_LENGTH - 1] = zipCrypto.passwordVerification;
+					const header = createEncryptedHeader(zipCrypto);
 					output = new Uint8Array(chunk.length + header.length);
-					output.set(encrypt(zipCrypto, header), 0);
+					output.set(header, 0);
 					offset = HEADER_LENGTH;
 				} else {
 					output = new Uint8Array(chunk.length);
@@ -1648,6 +1651,12 @@ class ZipCryptoEncryptionStream extends TransformStream {
 				}
 				output.set(encrypt(zipCrypto, chunk), offset);
 				controller.enqueue(output);
+			},
+			flush(controller) {
+				const zipCrypto = this;
+				if (zipCrypto.password || zipCrypto.rawPassword) {
+					controller.enqueue(createEncryptedHeader(zipCrypto));
+				}
 			}
 		});
 	}
@@ -1660,6 +1669,13 @@ function initZipCrypto(zipCrypto, password, rawPassword, passwordVerification) {
 		passwordVerification
 	});
 	createKeys(zipCrypto, password, rawPassword);
+}
+
+function createEncryptedHeader(zipCrypto) {
+	zipCrypto.password = zipCrypto.rawPassword = null;
+	const header = getRandomValues(new Uint8Array(HEADER_LENGTH));
+	header[HEADER_LENGTH - 1] = zipCrypto.passwordVerification;
+	return encrypt(zipCrypto, header);
 }
 
 function decrypt(target, input) {

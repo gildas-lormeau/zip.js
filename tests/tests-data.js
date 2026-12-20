@@ -144,6 +144,7 @@ export default ([
 	{ title: "PKZIP 1.10 archives", script: "./test-pkzip110-archives.js" },
 	{ title: "Windows Explorer zip64 archive", script: "./test-windows-explorer-zip64.js" },
 	{ title: "Empty entry deflate", script: "./test-empty-entry-deflate.js" },
+	{ title: "Empty encrypted entry", script: "./test-empty-entry-encrypted.js" },
 	{ title: "Extra field", script: "./test-extra-field.js" },
 	{ title: "Last access date and creation date", script: "./test-last-access-date.js" },
 	{ title: "Filesystem base 64", script: "./test-fs-base64.js" },
