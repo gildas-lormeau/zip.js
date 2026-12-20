@@ -1,5 +1,5 @@
 import { rollup } from "rollup";
-import { deflateRawSync } from "node:zlib";
+import { deflateRaw } from "pako";
 import { readFileSync } from "node:fs";
 import { Buffer } from "node:buffer";
 import { inflateRaw } from "./lib/core/util/inflate.js";
@@ -69,10 +69,10 @@ function inlineBinary() {
 }
 
 function deflatePayload(data) {
-	const deflated = deflateRawSync(data, { level: 9 });
-	const restored = Buffer.from(inflateRaw(new Uint8Array(deflated)));
+	const deflated = deflateRaw(data, { level: 9 });
+	const restored = Buffer.from(inflateRaw(deflated));
 	if (Buffer.compare(restored, Buffer.from(data)) != 0) {
 		throw new Error("deflated payload round-trip failed");
 	}
-	return deflated.toString("base64");
+	return Buffer.from(deflated).toString("base64");
 }

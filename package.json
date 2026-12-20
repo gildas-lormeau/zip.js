@@ -274,6 +274,7 @@
     "@rollup/plugin-terser": "^1.0.0",
     "eslint": "^10.17.0",
     "http-server": "^14.1.1",
+    "pako": "^2.2.0",
     "rollup": "^4.62.4",
     "selenium-webdriver": "^4.47.0",
     "typedoc": "^0.28.20",
