@@ -36,7 +36,7 @@ async function roundTripEmptyEntry(zip, encryptionOptions, overhead) {
 		if (entry.compressedSize != overhead) {
 			throw new Error("expected " + description + " to store " + overhead + " bytes of encryption data, got " + entry.compressedSize);
 		}
-		const content = await entry.getData(new zip.Uint8ArrayWriter(), { checkSignature: true });
+		const content = await entry.getData(new zip.Uint8ArrayWriter(), { checkCrc32: true });
 		await zipReader.close();
 		if (content.length != 0) {
 			throw new Error("expected " + description + " to be read back as an empty entry");
