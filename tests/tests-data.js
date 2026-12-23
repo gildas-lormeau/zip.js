@@ -210,6 +210,7 @@ export default ([
 	{ title: "HTTP zip64", script: "./test-http-zip64.js" },
 	{ title: "HTTP reader (custom fetch)", script: "./test-http-reader-custom-fetch.js" },
 	{ title: "HTTP reader (resource changed)", script: "./test-http-reader-resource-changed.js" },
+	{ title: "HTTP reader (resource changed, XMLHttpRequest)", script: "./test-http-reader-resource-changed-xhr.js", env: ["deno", "node", "bun"] },
 	{ title: "HTTP range requests", script: "./test-http-range-requests.js" },
 	{ title: "HTTP range requests (window size)", script: "./test-http-range-window.js" },
 	{ title: "HTTP end of archive cache", script: "./test-http-eocd-cache.js" },
