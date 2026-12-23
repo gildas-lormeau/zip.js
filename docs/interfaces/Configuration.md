@@ -167,6 +167,9 @@ Use [Configuration#DecompressionStreamFallback](#decompressionstreamfallback) in
 
 The maximum number of web workers used to compress/decompress data simultaneously.
 
+It also limits the number of entries each [ZipWriter](../classes/ZipWriter.md) processes at once, even when web workers are
+disabled. The limit applies to each writer separately.
+
 It must be an integer greater than 0, see [ERR\_INVALID\_MAX\_WORKERS](../variables/ERR_INVALID_MAX_WORKERS.md).
 
 #### Default Value

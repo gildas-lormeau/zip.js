@@ -225,6 +225,7 @@ export default ([
 	{ title: "Unsupported 64-bit value", script: "./test-unsupported-uint64.js" },
 	{ title: "Failed read commit (real OPFS)", script: "./test-failed-read-commit-browser.js", env: ["browser"], features: ["opfs"] },
 	{ title: "Multiple writers", script: "./test-multiple-writers.js" },
+	{ title: "Entry queue per writer", script: "./test-writer-entry-queue.js" },
 	{ title: "MS-DOS attributes", script: "./test-msdos-attributes.js" },
 	{ title: "Version made by", script: "./test-version-made-by.js" },
 	{ title: "Version needed to extract", script: "./test-version-needed.js" },
