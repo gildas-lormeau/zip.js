@@ -6739,9 +6739,6 @@
 	const LEVEL_BY_BITFLAG_LEVEL = [8, 9, 5, 3];
 	const MAX_LEVEL = 9;
 
-	let workers = 0;
-	const pendingEntries = [];
-
 	class ZipWriter {
 
 		constructor(writer, options = {}) {
@@ -6763,6 +6760,8 @@
 				initialOffset: options[OPTION_OFFSET] === UNDEFINED_VALUE ? 0 : options[OPTION_OFFSET] - (writer.size || writer.writable.size || 0),
 				pendingAddFileCalls: new Set(),
 				pendingErrors: [],
+				activeEntries: 0,
+				pendingEntries: [],
 				warnings: [],
 				bufferedWrites: 0,
 				directWrites: 0,
@@ -7107,10 +7106,10 @@
 			throw new Error(ERR_DUPLICATED_NAME);
 		}
 		zipWriter.filenames.add(name);
-		if (workers < getConfiguration().maxWorkers) {
-			workers++;
+		if (zipWriter.activeEntries < getConfiguration().maxWorkers) {
+			zipWriter.activeEntries++;
 		} else {
-			await new Promise(resolve => pendingEntries.push(resolve));
+			await new Promise(resolve => zipWriter.pendingEntries.push(resolve));
 		}
 		try {
 			return await addFile(zipWriter, name, reader, options);
@@ -7118,11 +7117,11 @@
 			zipWriter.filenames.delete(name);
 			throw error;
 		} finally {
-			const pendingEntry = pendingEntries.shift();
+			const pendingEntry = zipWriter.pendingEntries.shift();
 			if (pendingEntry) {
 				pendingEntry();
 			} else {
-				workers--;
+				zipWriter.activeEntries--;
 			}
 		}
 	}

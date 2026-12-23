@@ -473,6 +473,9 @@ export interface Configuration extends WorkerConfiguration {
   /**
    * The maximum number of web workers used to compress/decompress data simultaneously.
    *
+   * It also limits the number of entries each {@link ZipWriter} processes at once, even when web workers are
+   * disabled. The limit applies to each writer separately.
+   *
    * It must be an integer greater than 0, see {@link ERR_INVALID_MAX_WORKERS}.
    *
    * @defaultValue `navigator.hardwareConcurrency`, or 2 when the environment does not provide it
