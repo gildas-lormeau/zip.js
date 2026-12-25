@@ -123,10 +123,16 @@ async function testReplacingLowByte() {
 			expected: 0x81a40000
 		},
 		{
-			name: "clear default directory bit with msdosAttributesRaw",
+			name: "keep directory bit with msdosAttributesRaw",
 			filename: "dir/",
 			options: { msdosAttributesRaw: 0x02 },
-			expected: 0x00000002
+			expected: 0x00000012
+		},
+		{
+			name: "keep directory bit and clear the other flags with msdosAttributes",
+			filename: "dir/",
+			options: { externalFileAttributes: 0x41ed0011, msdosAttributes: { hidden: true } },
+			expected: 0x41ed0012
 		},
 		{
 			name: "default unix file externalFileAttributes is unsigned",
