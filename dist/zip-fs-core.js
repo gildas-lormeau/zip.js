@@ -1939,6 +1939,7 @@
 	const GZIP_HEADER_LENGTH = 10;
 	const GZIP_TRAILER_LENGTH = 8;
 	const GZIP_HEADER_BYTES = [0x1f, 0x8b, 0x08];
+	const MAX_INFLATE_INPUT_LENGTH = 64 * 1024;
 
 	class DeflateStream extends TransformStream {
 
@@ -2075,7 +2076,10 @@
 					if (done) {
 						break;
 					}
-					await writer.write(value);
+					for (const input of splitChunk(value, MAX_INFLATE_INPUT_LENGTH)) {
+						await outputCapacity();
+						await writer.write(input);
+					}
 				}
 				if (outputCrc32) {
 					await writer.write(new Uint8Array(0));
@@ -2189,7 +2193,7 @@
 					}
 					if (!gzipStream) {
 						try {
-							readable = pipeThroughCompressionStream(readable, useCompressionStream, { chunkSize, deflate64 }, DecompressionStream, DecompressionStreamFallback, sourceErrors);
+							readable = pipeThroughCompressionStream(readable, useCompressionStream, { chunkSize, deflate64 }, DecompressionStream, DecompressionStreamFallback, sourceErrors, MAX_INFLATE_INPUT_LENGTH);
 						} catch (error) {
 							if (deflate64 || outputSize === UNDEFINED_VALUE || (!useCompressionStream && DecompressionStreamFallback)) {
 								throw mapMemoryError(error);
@@ -2280,7 +2284,7 @@
 		}
 	}
 
-	function pipeThroughCompressionStream(readable, useCompressionStream, options, CompressionStreamNative, CompressionStreamFallback, sourceErrors) {
+	function pipeThroughCompressionStream(readable, useCompressionStream, options, CompressionStreamNative, CompressionStreamFallback, sourceErrors, maxInputLength) {
 		const Stream = useCompressionStream && CompressionStreamNative ?
 			CompressionStreamNative :
 			CompressionStreamFallback || CompressionStreamNative;
@@ -2295,14 +2299,14 @@
 				throw error;
 			}
 		}
-		return pipeThroughBackpressured(readable, codecStream, sourceErrors);
+		return pipeThroughBackpressured(readable, codecStream, sourceErrors, maxInputLength);
 	}
 
 	function pipeThrough(readable, transformStream) {
 		return toCompatibleReadable(readable).pipeThrough(transformStream);
 	}
 
-	function pipeThroughBackpressured(readable, transformStream, sourceErrors) {
+	function pipeThroughBackpressured(readable, transformStream, sourceErrors, maxInputLength) {
 		const writer = transformStream.writable.getWriter();
 		const reader = readable.getReader();
 		pump();
@@ -2317,13 +2321,26 @@
 						await writer.close();
 						break;
 					}
-					await writer.write(result.value);
+					for (const input of splitChunk(result.value, maxInputLength)) {
+						await writer.write(input);
+					}
 				}
 			} catch (error) {
 				await abort(writer, error);
 				await cancel(reader, error);
 			}
 		}
+	}
+
+	function splitChunk(chunk, maxLength) {
+		if (!maxLength || chunk.length <= maxLength) {
+			return [chunk];
+		}
+		const chunks = [];
+		for (let offset = 0; offset < chunk.length; offset += maxLength) {
+			chunks.push(chunk.subarray(offset, offset + maxLength));
+		}
+		return chunks;
 	}
 
 	async function abort(writer, error) {
