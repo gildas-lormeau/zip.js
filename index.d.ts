@@ -2035,6 +2035,10 @@ export interface ZipReaderOptions {
   checkOverlappingEntryOnly?: boolean;
   /**
    * The password used to decrypt the content of the entry.
+   *
+   * It is encoded in UTF-8. The zip format does not define the encoding of ZipCrypto passwords: use
+   * {@link ZipReaderOptions#rawPassword} for files created with another encoding, e.g. by old DOS or Windows
+   * tools.
    */
   password?: string;
   /**
@@ -3582,7 +3586,7 @@ export interface ZipWriterConstructorOptions extends WorkerConfiguration {
    */
   keepOrder?: boolean;
   /**
-   * The password used to encrypt the content of the entry.
+   * The password used to encrypt the content of the entry. It is encoded in UTF-8.
    *
    * @remarks
    * When a password is set and the {@link ZipWriterConstructorOptions#zipCrypto} option is not set to `true`, the

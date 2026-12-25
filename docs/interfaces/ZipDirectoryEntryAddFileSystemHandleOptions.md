@@ -763,7 +763,7 @@ values of the source entry must then be forwarded, otherwise reading the copied 
 
 > `optional` **password?**: `string`
 
-The password used to encrypt the content of the entry.
+The password used to encrypt the content of the entry. It is encoded in UTF-8.
 
 #### Remarks
 
