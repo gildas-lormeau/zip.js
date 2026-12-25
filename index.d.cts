@@ -2715,7 +2715,8 @@ export interface EntryMetaData {
    *   - The writer composes `externalFileAttributes` from the provided options (`externalFileAttributes`,
    *     `unixMode`/special flags, `msdosAttributesRaw`/`msdosAttributes`). An explicitly provided
    *     `externalFileAttributes` value is written verbatim (including `0`) unless mode-affecting options
-   *     are also set.
+   *     are also set. `msdosAttributesRaw` and `msdosAttributes` replace its low byte, except the directory
+   *     attribute (`0x10`), which is kept when it is set on a folder entry.
    *   - The reader decodes the stored `externalFileAttributes` and exposes convenience fields such as
    *     `msdosAttributesRaw`, `msdosAttributes`, `unixExternalUpper`, and `unixMode`.
    *
