@@ -2091,6 +2091,7 @@
 					for (const input of splitChunk(value, MAX_INFLATE_INPUT_LENGTH)) {
 						await outputCapacity();
 						await writer.write(input);
+						await writer.write(new Uint8Array(0));
 					}
 				}
 				if (outputCrc32) {
