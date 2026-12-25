@@ -49,6 +49,7 @@ async function test() {
 			await zipReader.close();
 		}
 		await testPlatformSelection();
+		await testReplacingLowByte();
 	} finally {
 		await zip.terminateWorkers();
 	}
@@ -92,5 +93,90 @@ async function testPlatformSelection() {
 		if (entry.unixMode !== testCase.unixMode) {
 			throw new Error(`${testCase.name} expected unixMode ${testCase.unixMode} got ${entry.unixMode}`);
 		}
+	}
+}
+
+async function testReplacingLowByte() {
+	const cases = [
+		{
+			name: "clear flags with msdosAttributes",
+			filename: "file.txt",
+			options: { externalFileAttributes: 0x81a40021, msdosAttributes: { readOnly: false, archive: false } },
+			expected: 0x81a40000
+		},
+		{
+			name: "replace flags preserving upper 24 bits",
+			filename: "file.txt",
+			options: { externalFileAttributes: 0x81a45621, msdosAttributes: { hidden: true } },
+			expected: 0x81a45602
+		},
+		{
+			name: "replace low byte with msdosAttributesRaw",
+			filename: "file.txt",
+			options: { externalFileAttributes: 0x00000021, msdosAttributesRaw: 0x04 },
+			expected: 0x00000004
+		},
+		{
+			name: "clear low byte with msdosAttributesRaw zero",
+			filename: "file.txt",
+			options: { externalFileAttributes: 0x81a40033, msdosAttributesRaw: 0x00 },
+			expected: 0x81a40000
+		},
+		{
+			name: "clear default directory bit with msdosAttributesRaw",
+			filename: "dir/",
+			options: { msdosAttributesRaw: 0x02 },
+			expected: 0x00000002
+		},
+		{
+			name: "default unix file externalFileAttributes is unsigned",
+			filename: "file.txt",
+			options: {},
+			expected: 0x81a40000
+		}
+	];
+	for (const testCase of cases) {
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		const reader = testCase.filename.endsWith("/") ? null : new zip.Uint8ArrayReader(new Uint8Array([0x41]));
+		const addedEntry = await zipWriter.add(testCase.filename, reader, Object.assign({ compressionMethod: 0 }, testCase.options));
+		const archive = await zipWriter.close();
+		if (addedEntry.externalFileAttributes !== testCase.expected) {
+			throw new Error(`${testCase.name}: add() externalFileAttributes expected 0x${testCase.expected.toString(16)} got ${addedEntry.externalFileAttributes}`);
+		}
+		const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(archive));
+		const [entry] = await zipReader.getEntries();
+		await zipReader.close();
+		if (entry.externalFileAttributes !== testCase.expected) {
+			throw new Error(`${testCase.name}: read externalFileAttributes expected 0x${testCase.expected.toString(16)} got 0x${entry.externalFileAttributes.toString(16)}`);
+		}
+		if (entry.msdosAttributesRaw !== (testCase.expected & 0xff)) {
+			throw new Error(`${testCase.name}: msdosAttributesRaw expected 0x${(testCase.expected & 0xff).toString(16)} got 0x${entry.msdosAttributesRaw.toString(16)}`);
+		}
+	}
+
+	const sourceWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await sourceWriter.add("doc.txt", new zip.TextReader("hi"), { msdosAttributes: { readOnly: true, archive: true } });
+	const sourceArchive = await sourceWriter.close();
+	const sourceReader = new zip.ZipReader(new zip.Uint8ArrayReader(sourceArchive));
+	const [sourceEntry] = await sourceReader.getEntries();
+	await sourceReader.close();
+
+	const copyWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await copyWriter.add("doc.txt", new zip.TextReader("hi"), { entry: sourceEntry, msdosAttributes: { readOnly: false, archive: false } });
+	const copyReader = new zip.ZipReader(new zip.Uint8ArrayReader(await copyWriter.close()));
+	const [copiedEntry] = await copyReader.getEntries();
+	await copyReader.close();
+	if (copiedEntry.msdosAttributesRaw !== 0 || copiedEntry.msdosAttributes.readOnly || copiedEntry.msdosAttributes.archive) {
+		throw new Error(`copy entry failed to clear msdos attributes: got 0x${copiedEntry.msdosAttributesRaw.toString(16)}`);
+	}
+
+	const zipFs = new zip.ZipFS();
+	await zipFs.importUint8Array(sourceArchive);
+	zipFs.find("doc.txt").setOptions({ msdosAttributes: { hidden: true } });
+	const exportedReader = new zip.ZipReader(new zip.Uint8ArrayReader(await zipFs.exportUint8Array()));
+	const [exportedEntry] = await exportedReader.getEntries();
+	await exportedReader.close();
+	if (exportedEntry.msdosAttributesRaw !== 0x02 || exportedEntry.msdosAttributes.readOnly || exportedEntry.msdosAttributes.archive || !exportedEntry.msdosAttributes.hidden) {
+		throw new Error(`ZipFS setOptions failed to replace msdos attributes: got 0x${exportedEntry.msdosAttributesRaw.toString(16)}`);
 	}
 }
