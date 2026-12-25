@@ -3795,8 +3795,11 @@ export interface ZipWriterConstructorOptions extends WorkerConfiguration {
    *
    * When set explicitly, the value is written verbatim (including `0`), unless `unixMode`, `setuid`, `setgid`
    * or `sticky` is also set, in which case these options override the upper 16 bits while the lower 16 bits
-   * are preserved. When omitted, the value is derived from the other options (e.g. the MS-DOS directory
-   * attribute for folder entries, Unix default permissions when `msDosCompatible` is `false`).
+   * are preserved. {@link ZipWriterConstructorOptions#msdosAttributesRaw} and
+   * {@link ZipWriterConstructorOptions#msdosAttributes} replace the low byte of the value, except the directory
+   * attribute (`0x10`), which is kept when it is set on a folder entry. When omitted, the value is derived from
+   * the other options (e.g. the MS-DOS directory attribute for folder entries, Unix default permissions when
+   * `msDosCompatible` is `false`).
    */
   externalFileAttributes?: number;
   /**
@@ -3867,8 +3870,9 @@ export interface ZipWriterConstructorOptions extends WorkerConfiguration {
    * {@link ZipWriterConstructorOptions#gid}, {@link ZipWriterConstructorOptions#unixMode},
    * {@link ZipWriterConstructorOptions#unixExtraFieldType} or {@link ZipWriterAddDataOptions#executable},
    * takes precedence and keeps the Unix attributes, with the MS-DOS attributes written into the low byte.
-   * {@link ZipWriterConstructorOptions#externalFileAttributes} is preserved as well, although the entry still
-   * declares the MS-DOS platform.
+   * The upper 24 bits of {@link ZipWriterConstructorOptions#externalFileAttributes} are preserved as well, although
+   * the entry still declares the MS-DOS platform. Its low byte is replaced by the MS-DOS attributes, except the
+   * directory attribute (`0x10`), which is kept when it is set on a folder entry.
    */
   msdosAttributesRaw?: number;
   /**
