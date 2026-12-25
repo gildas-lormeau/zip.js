@@ -139,6 +139,12 @@ async function testReplacingLowByte() {
 			filename: "file.txt",
 			options: {},
 			expected: 0x81a40000
+		},
+		{
+			name: "null msdosAttributes is not set",
+			filename: "file.txt",
+			options: { msdosAttributes: null },
+			expected: 0x81a40000
 		}
 	];
 	for (const testCase of cases) {
@@ -152,6 +158,9 @@ async function testReplacingLowByte() {
 		const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(archive));
 		const [entry] = await zipReader.getEntries();
 		await zipReader.close();
+		if (addedEntry.msdosAttributesRaw !== entry.msdosAttributesRaw || JSON.stringify(addedEntry.msdosAttributes) != JSON.stringify(entry.msdosAttributes)) {
+			throw new Error(`${testCase.name}: add() returned ${addedEntry.msdosAttributesRaw} ${JSON.stringify(addedEntry.msdosAttributes)}`);
+		}
 		if (entry.externalFileAttributes !== testCase.expected) {
 			throw new Error(`${testCase.name}: read externalFileAttributes expected 0x${testCase.expected.toString(16)} got 0x${entry.externalFileAttributes.toString(16)}`);
 		}

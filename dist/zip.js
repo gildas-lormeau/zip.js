@@ -7341,7 +7341,7 @@
 			unixExtraFieldType = INFOZIP_EXTRA_FIELD_TYPE;
 		}
 		let msdosAttributesRaw = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_MSDOS_ATTRIBUTES_RAW);
-		let msdosAttributes = getOptionValue(zipWriter, options, PROPERTY_NAME_MSDOS_ATTRIBUTES);
+		let msdosAttributes = getOptionValue(zipWriter, options, PROPERTY_NAME_MSDOS_ATTRIBUTES) || UNDEFINED_VALUE;
 		const hasUnixMetadata = uid !== UNDEFINED_VALUE || gid !== UNDEFINED_VALUE || unixMode !== UNDEFINED_VALUE || unixExtraFieldType || executable;
 		const hasMsDosProvided = msdosAttributesRaw !== UNDEFINED_VALUE || msdosAttributes !== UNDEFINED_VALUE;
 		if (hasUnixMetadata) {
@@ -7412,11 +7412,15 @@
 				externalFileAttributes = (((unixMode & MAX_16_BITS) << 16) | (externalFileAttributes & MAX_16_BITS)) >>> 0;
 			}
 		}
-		({ msdosAttributesRaw, msdosAttributes } = normalizeMsdosAttributes(msdosAttributesRaw, msdosAttributes));
 		if (hasMsDosProvided) {
+			if (msdosAttributesRaw === UNDEFINED_VALUE) {
+				msdosAttributesRaw = encodeMsdosAttributes(msdosAttributes);
+			}
 			const preservedBits = directory ? ~MAX_8_BITS | FILE_ATTR_MSDOS_DIR_MASK : ~MAX_8_BITS;
-			externalFileAttributes = ((externalFileAttributes & preservedBits) | (msdosAttributesRaw & MAX_8_BITS)) >>> 0;
+			externalFileAttributes = ((externalFileAttributes & preservedBits) | msdosAttributesRaw) >>> 0;
 		}
+		msdosAttributesRaw = externalFileAttributes & MAX_8_BITS;
+		msdosAttributes = decodeMsdosAttributes(msdosAttributesRaw);
 		const unixExternalUpper = (externalFileAttributes >> 16) & MAX_16_BITS;
 		const symlink = unixMode !== UNDEFINED_VALUE && ((unixMode & FILE_ATTR_UNIX_TYPE_MASK) == FILE_ATTR_UNIX_TYPE_SYMLINK);
 		return {
@@ -8335,29 +8339,22 @@
 		return dataArray.subarray(0, length);
 	}
 
-	function normalizeMsdosAttributes(msdosAttributesRaw, msdosAttributes) {
-		if (msdosAttributesRaw !== UNDEFINED_VALUE) {
-			msdosAttributesRaw = msdosAttributesRaw & MAX_8_BITS;
-		} else if (msdosAttributes !== UNDEFINED_VALUE) {
-			const { readOnly, hidden, system, directory: msdDir, archive } = msdosAttributes;
-			let raw = 0;
-			if (readOnly) raw |= FILE_ATTR_MSDOS_READONLY_MASK;
-			if (hidden) raw |= FILE_ATTR_MSDOS_HIDDEN_MASK;
-			if (system) raw |= FILE_ATTR_MSDOS_SYSTEM_MASK;
-			if (msdDir) raw |= FILE_ATTR_MSDOS_DIR_MASK;
-			if (archive) raw |= FILE_ATTR_MSDOS_ARCHIVE_MASK;
-			msdosAttributesRaw = raw & MAX_8_BITS;
-		}
-		if (msdosAttributes === UNDEFINED_VALUE) {
-			msdosAttributes = {
-				readOnly: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_READONLY_MASK),
-				hidden: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_HIDDEN_MASK),
-				system: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_SYSTEM_MASK),
-				directory: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_DIR_MASK),
-				archive: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_ARCHIVE_MASK)
-			};
-		}
-		return { msdosAttributesRaw, msdosAttributes };
+	function encodeMsdosAttributes({ readOnly, hidden, system, directory, archive }) {
+		return (readOnly ? FILE_ATTR_MSDOS_READONLY_MASK : 0) |
+			(hidden ? FILE_ATTR_MSDOS_HIDDEN_MASK : 0) |
+			(system ? FILE_ATTR_MSDOS_SYSTEM_MASK : 0) |
+			(directory ? FILE_ATTR_MSDOS_DIR_MASK : 0) |
+			(archive ? FILE_ATTR_MSDOS_ARCHIVE_MASK : 0);
+	}
+
+	function decodeMsdosAttributes(msdosAttributesRaw) {
+		return {
+			readOnly: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_READONLY_MASK),
+			hidden: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_HIDDEN_MASK),
+			system: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_SYSTEM_MASK),
+			directory: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_DIR_MASK),
+			archive: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_ARCHIVE_MASK)
+		};
 	}
 
 	function getDataDescriptorInfo({
