@@ -319,5 +319,6 @@ export default ([
 	{ title: "Data descriptor width", script: "./test-data-descriptor-width.js" },
 	{ title: "Data descriptor of AES entries", script: "./test-data-descriptor-aes.js" },
 	{ title: "Zip64", script: "./test-zip64.js" },
-	{ title: "Zipcrypto", script: "./test-zipcrypto.js" }
+	{ title: "Zipcrypto", script: "./test-zipcrypto.js" },
+	{ title: "Zipcrypto password encoding", script: "./test-zipcrypto-password-encoding.js" }
 ]);
