@@ -767,6 +767,10 @@ The password used to encrypt the content of the entry. It is encoded in UTF-8.
 
 #### Remarks
 
+With [ZipWriterConstructorOptions#zipCrypto](ZipWriterConstructorOptions.md#zipcrypto), some tools expect another encoding, e.g. 7-Zip on Windows uses
+the ANSI code page of the system. Use an ASCII password, or set [ZipWriterConstructorOptions#rawPassword](ZipWriterConstructorOptions.md#rawpassword) to
+the bytes these tools expect.
+
 When a password is set and the [ZipWriterConstructorOptions#zipCrypto](ZipWriterConstructorOptions.md#zipcrypto) option is not set to `true`, the
 entry is encrypted in AES AE-2 format: the CRC-32 checksum of the content is stored as `0` so that the zip
 file reveals no information about the encrypted content. A stored checksum would allow an attacker to verify
