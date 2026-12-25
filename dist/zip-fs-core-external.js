@@ -9393,7 +9393,7 @@ function formatSupported(StreamClass, format) {
  EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-const VERSION = "2.28.2";
+const VERSION = "2.29.0";
 
 /*
  Copyright (c) 2025 Gildas Lormeau. All rights reserved.
