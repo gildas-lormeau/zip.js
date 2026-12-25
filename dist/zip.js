@@ -7409,12 +7409,13 @@
 				} else if (!(unixMode & FILE_ATTR_UNIX_TYPE_MASK)) {
 					unixMode |= FILE_ATTR_UNIX_TYPE_FILE;
 				}
-				externalFileAttributes = ((unixMode & MAX_16_BITS) << 16) | (externalFileAttributes & MAX_16_BITS);
+				externalFileAttributes = (((unixMode & MAX_16_BITS) << 16) | (externalFileAttributes & MAX_16_BITS)) >>> 0;
 			}
 		}
 		({ msdosAttributesRaw, msdosAttributes } = normalizeMsdosAttributes(msdosAttributesRaw, msdosAttributes));
 		if (hasMsDosProvided) {
-			externalFileAttributes = (externalFileAttributes & MAX_32_BITS) | (msdosAttributesRaw & MAX_8_BITS);
+			const preservedBits = directory ? ~MAX_8_BITS | FILE_ATTR_MSDOS_DIR_MASK : ~MAX_8_BITS;
+			externalFileAttributes = ((externalFileAttributes & preservedBits) | (msdosAttributesRaw & MAX_8_BITS)) >>> 0;
 		}
 		const unixExternalUpper = (externalFileAttributes >> 16) & MAX_16_BITS;
 		const symlink = unixMode !== UNDEFINED_VALUE && ((unixMode & FILE_ATTR_UNIX_TYPE_MASK) == FILE_ATTR_UNIX_TYPE_SYMLINK);
