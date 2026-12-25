@@ -9934,16 +9934,18 @@ function _make(isCompress, type, options = {}) {
 			resumeWrite();
 		},
 		cancel(reason) {
-			cancelled = true;
-			cancelReason = reason;
 			disposeStream(state);
 			writableController.error(reason);
-			resumeWrite();
+			cancelWrite(reason);
 		}
 	}, { highWaterMark: OUTPUT_HIGH_WATER_MARK, size: chunk => chunk.length });
 	const writable = new WritableStream({
 		start(controller) {
 			writableController = controller;
+			const { signal } = controller;
+			if (signal) {
+				signal.addEventListener("abort", () => cancelWrite(signal.reason));
+			}
 		},
 		async write(chunk) {
 			try {
@@ -10108,6 +10110,12 @@ function _make(isCompress, type, options = {}) {
 		while (readableController.desiredSize <= 0 && !cancelled) {
 			await new Promise(resolve => resolveWrite = resolve);
 		}
+	}
+
+	function cancelWrite(reason) {
+		cancelled = true;
+		cancelReason = reason;
+		resumeWrite();
 	}
 
 	function resumeWrite() {
