@@ -9852,6 +9852,7 @@ const Z_MEM_ERROR = -4;
 const Z_MEM_ERROR_CODE = "Z_MEM_ERROR";
 const COMPRESSION_FORMATS = [FORMAT_DEFLATE, FORMAT_DEFLATE_RAW, FORMAT_GZIP];
 const DECOMPRESSION_FORMATS = [FORMAT_DEFLATE, FORMAT_DEFLATE_RAW, FORMAT_GZIP, FORMAT_DEFLATE64_RAW];
+const OUTPUT_HIGH_WATER_MARK = 1024 * 1024;
 
 let wasm$1, malloc, free, memory, initError;
 
@@ -9893,7 +9894,6 @@ function _make(isCompress, type, options = {}) {
 	const inBufferSize = (typeof options.inBufferSize === "number") ? options.inBufferSize : 64 * 1024;
 	const state = { out: 0, in: 0, inBufferSize: 0, streamHandle: 0, streamEnded: false };
 	let readableController, writableController, resolveWrite, cancelReason;
-	let backpressure = true;
 	let cancelled = false;
 	initStream();
 	const readable = new ReadableStream({
@@ -9901,7 +9901,6 @@ function _make(isCompress, type, options = {}) {
 			readableController = controller;
 		},
 		pull() {
-			backpressure = false;
 			resumeWrite();
 		},
 		cancel(reason) {
@@ -9911,32 +9910,26 @@ function _make(isCompress, type, options = {}) {
 			writableController.error(reason);
 			resumeWrite();
 		}
-	}, { highWaterMark: 0 });
+	}, { highWaterMark: OUTPUT_HIGH_WATER_MARK, size: chunk => chunk.length });
 	const writable = new WritableStream({
 		start(controller) {
 			writableController = controller;
 		},
 		async write(chunk) {
-			if (backpressure) {
-				await new Promise(resolve => resolveWrite = resolve);
-			}
-			if (cancelled) {
-				throw cancelReason;
-			}
 			try {
-				processChunk(chunk);
+				await processChunk(chunk);
 			} catch (error) {
 				disposeStream(state);
 				readableController.error(error);
 				throw error;
 			}
 		},
-		close() {
+		async close() {
 			if (cancelled) {
 				return;
 			}
 			try {
-				flushStream();
+				await flushStream();
 			} catch (error) {
 				disposeStream(state);
 				readableController.error(error);
@@ -10008,13 +10001,17 @@ function _make(isCompress, type, options = {}) {
 		}
 	}
 
-	function processChunk(chunk) {
+	async function processChunk(chunk) {
 		const heap = new Uint8Array(memory.buffer);
 		const process = state._process;
 		const last_consumed = state._last_consumed;
 		const out = state.out;
 		let offset = 0;
 		while (offset < chunk.length) {
+			await waitForDemand();
+			if (cancelled) {
+				throw cancelReason;
+			}
 			if (state.streamEnded) {
 				throw new Error("trailing data after the end of the stream");
 			}
@@ -10040,7 +10037,7 @@ function _make(isCompress, type, options = {}) {
 			}
 			const prod = result & 0x00ffffff;
 			if (prod) {
-				enqueue(heap.slice(out, out + prod));
+				readableController.enqueue(heap.slice(out, out + prod));
 			}
 			const consumed = last_consumed(state.streamHandle);
 			if (code === 1) {
@@ -10052,11 +10049,15 @@ function _make(isCompress, type, options = {}) {
 		}
 	}
 
-	function flushStream() {
+	async function flushStream() {
 		const heap = new Uint8Array(memory.buffer);
 		const process = state._process;
 		const out = state.out;
 		while (true) {
+			await waitForDemand();
+			if (cancelled) {
+				throw cancelReason;
+			}
 			const result = process(state.streamHandle, 0, 0, out, outBufferSize, 4);
 			const code = (result >> 24) & 0xff;
 			const signedCode = (code & 0x80) ? code - 256 : code;
@@ -10065,7 +10066,7 @@ function _make(isCompress, type, options = {}) {
 			}
 			const produced = result & 0x00ffffff;
 			if (produced) {
-				enqueue(heap.slice(out, out + produced));
+				readableController.enqueue(heap.slice(out, out + produced));
 			}
 			if (code === 1 || produced === 0) {
 				break;
@@ -10073,9 +10074,10 @@ function _make(isCompress, type, options = {}) {
 		}
 	}
 
-	function enqueue(chunk) {
-		backpressure = true;
-		readableController.enqueue(chunk);
+	async function waitForDemand() {
+		while (readableController.desiredSize <= 0 && !cancelled) {
+			await new Promise(resolve => resolveWrite = resolve);
+		}
 	}
 
 	function resumeWrite() {

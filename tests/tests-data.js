@@ -118,6 +118,7 @@ export default ([
 	{ title: "Deflate64", script: "./test-deflate64.js" },
 	{ title: "Deflate64 (length code 285)", script: "./test-deflate64-length-code-285.js" },
 	{ title: "Deflate64 (output buffer boundary)", script: "./test-deflate64-buffer-boundary.js" },
+	{ title: "Deflate64 (output backpressure)", script: "./test-deflate64-output-backpressure.js", features: ["wasmBuild"] },
 	{ title: "JS codec window wrap", script: "./test-js-codec-window-wrap.js" },
 	{ title: "Detect directory executable", script: "./test-detect-directory-exec.js" },
 	{ title: "Directory", script: "./test-directory.js" },
