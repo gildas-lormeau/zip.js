@@ -225,6 +225,10 @@ error. The filesystem API copies entries verbatim and only accepts a boolean, se
 
 The password used to decrypt the content of the entry.
 
+It is encoded in UTF-8. The zip format does not define the encoding of ZipCrypto passwords: use
+[ZipReaderOptions#rawPassword](#rawpassword) for files created with another encoding, e.g. by old DOS or Windows
+tools.
+
 ***
 
 ### preventClose?
