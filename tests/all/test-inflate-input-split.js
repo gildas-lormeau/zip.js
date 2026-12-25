@@ -4,7 +4,8 @@
 // the reader can take anything, so the memory a hostile entry costs is proportional to the length of
 // that chunk. The compressed data is therefore written in pieces of 64 KB, whatever the chunk size is.
 // The pieces are recorded in front of the native codec, with and without the CRC-32 check, which feed
-// it through two different routes, and the content must come out unchanged.
+// it through two different routes, and the content must come out unchanged. Without the check, a host
+// that supports "gzip" but not "deflate-raw", e.g. Chrome 87, reads the entry with the bundled codec.
 
 import * as zip from "../zip-lib.js";
 
@@ -37,7 +38,7 @@ async function test() {
 		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
 		await zipWriter.add(FILENAME, new zip.Uint8ArrayReader(content));
 		const data = await zipWriter.close();
-		for (const checkCrc32 of [false, true]) {
+		for (const checkCrc32 of supportsDeflateRaw() ? [false, true] : [true]) {
 			inputLengths = [];
 			const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(data));
 			const [entry] = await zipReader.getEntries();
@@ -59,6 +60,14 @@ async function test() {
 	} finally {
 		zip.resetConfiguration();
 		await zip.terminateWorkers();
+	}
+}
+
+function supportsDeflateRaw() {
+	try {
+		return Boolean(new DecompressionStream("deflate-raw"));
+	} catch {
+		return false;
 	}
 }
 
