@@ -8,4 +8,4 @@
 
 > `const` **ERR\_INVALID\_VERSION**: `string`
 
-Invalid version error
+Invalid version error (thrown when the `version` or the `versionMadeBy` option is not an integer in the range 0..65535)

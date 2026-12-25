@@ -5552,7 +5552,7 @@ export const ERR_INVALID_BASE_URI: string;
  */
 export const ERR_INVALID_URI: string;
 /**
- * Invalid version error
+ * Invalid version error (thrown when the `version` or the `versionMadeBy` option is not an integer in the range 0..65535)
  */
 export const ERR_INVALID_VERSION: string;
 /**
@@ -5758,6 +5758,16 @@ export const ERR_INVALID_UNIX_ID_SIZE: string;
  * Invalid msdosAttributesRaw error (thrown when the `msdosAttributesRaw` option is not an integer in the range 0..255)
  */
 export const ERR_INVALID_MSDOS_ATTRIBUTES: string;
+/**
+ * Invalid externalFileAttributes error (thrown when the `externalFileAttributes` option is not a 32-bit integer; a
+ * negative value, e.g. `0o100644 << 16`, is read as the unsigned integer with the same bits)
+ */
+export const ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES: string;
+/**
+ * Invalid internalFileAttributes error (thrown when the `internalFileAttributes` option is not an integer in the range
+ * 0..65535)
+ */
+export const ERR_INVALID_INTERNAL_FILE_ATTRIBUTES: string;
 /**
  * Invalid msdosAttributes error (thrown when the `msdosAttributes` option is not an object with boolean flags)
  */

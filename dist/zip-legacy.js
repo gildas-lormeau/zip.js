@@ -6691,7 +6691,7 @@
 	const ERR_INVALID_ENTRY_COMMENT_TYPE = "Invalid file entry comment (must be a string)";
 	const ERR_INVALID_DATE = "Invalid date (must be a valid Date instance)";
 	const ERR_INVALID_ENTRY_NAME = "File entry name exceeds 64KB";
-	const ERR_INVALID_VERSION = "Version exceeds 65535";
+	const ERR_INVALID_VERSION = "Invalid version (must be integer 0..65535)";
 	const ERR_INVALID_ENCRYPTION_STRENGTH = "The strength must equal 1, 2, or 3";
 	const ERR_UNSUPPORTED_ENCRYPTION_USDZ = "Encryption is not supported in USDZ files";
 	const ERR_UNSUPPORTED_SPLIT_USDZ = "Split zip files are not supported in USDZ files";
@@ -6718,12 +6718,15 @@
 	const ERR_INVALID_UNIX_EXTRA_FIELD_TYPE = "Invalid unixExtraFieldType (must be 'infozip' or 'unix')";
 	const ERR_INVALID_UNIX_ID_SIZE = "uid/gid must be 0..65535 for unixExtraFieldType 'unix' (use 'infozip' for larger ids)";
 	const ERR_INVALID_MSDOS_ATTRIBUTES = "Invalid msdosAttributesRaw (must be integer 0..255)";
+	const ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES = "Invalid externalFileAttributes (must be a 32-bit integer)";
+	const ERR_INVALID_INTERNAL_FILE_ATTRIBUTES = "Invalid internalFileAttributes (must be integer 0..65535)";
 	const ERR_INVALID_MSDOS_DATA = "Invalid msdosAttributes (must be an object with boolean flags)";
 	const ERR_INVALID_LEVEL = "Invalid level (must be integer 0..9)";
 	const ERR_INVALID_UNCOMPRESSED_SIZE_OPTION = "Invalid uncompressedSize option (must be a non-negative integer)";
 	const ERR_INVALID_SIGNATURE_DATA = "Signature data exceeds 64KB";
 	const ERR_INVALID_ENTRY = "Invalid entry option (must be an entry returned by ZipReader#getEntries())";
 	const ERR_ZIP_CRYPTO_LAST_MOD_DATE = "The last modification date of an entry encrypted with ZipCrypto cannot be changed when passThrough is set";
+	const MIN_INT32 = -2147483648;
 	const WARNING_COMPRESSION_UNAVAILABLE = "compression unavailable";
 	const WARNING_CLAMPED_LAST_MODIFICATION_DATE = "clamped last modification date";
 
@@ -7310,7 +7313,7 @@
 
 	function resolveAttributes(zipWriter, name, options) {
 		let msDosCompatible = getOptionValue(zipWriter, options, PROPERTY_NAME_MS_DOS_COMPATIBLE);
-		let versionMadeBy = getOptionValue(zipWriter, options, PROPERTY_NAME_VERSION_MADE_BY, msDosCompatible ? VERSION_MADE_BY_MSDOS : VERSION_MADE_BY_UNIX);
+		let versionMadeBy = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_VERSION_MADE_BY, msDosCompatible ? VERSION_MADE_BY_MSDOS : VERSION_MADE_BY_UNIX);
 		const executable = getOptionValue(zipWriter, options, PROPERTY_NAME_EXECUTABLE);
 		const uid = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_UID);
 		const gid = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_GID);
@@ -7319,6 +7322,7 @@
 		let setuid = getOptionValue(zipWriter, options, PROPERTY_NAME_SETUID);
 		let setgid = getOptionValue(zipWriter, options, PROPERTY_NAME_SETGID);
 		let sticky = getOptionValue(zipWriter, options, PROPERTY_NAME_STICKY);
+		checkInteger(versionMadeBy, MAX_16_BITS, ERR_INVALID_VERSION);
 		checkIntegerOption(uid, MAX_32_BITS, ERR_INVALID_UID);
 		checkIntegerOption(gid, MAX_32_BITS, ERR_INVALID_GID);
 		checkIntegerOption(unixMode, MAX_16_BITS, ERR_INVALID_UNIX_MODE);
@@ -7347,14 +7351,12 @@
 		if (msdosAttributes && (typeof msdosAttributes !== OBJECT_TYPE || Array.isArray(msdosAttributes))) {
 			throw new Error(ERR_INVALID_MSDOS_DATA);
 		}
-		if (versionMadeBy > MAX_16_BITS) {
-			throw new Error(ERR_INVALID_VERSION);
-		}
-		let externalFileAttributes = getOptionValue(zipWriter, options, PROPERTY_NAME_EXTERNAL_FILE_ATTRIBUTES);
+		let externalFileAttributes = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_EXTERNAL_FILE_ATTRIBUTES);
 		const externalFileAttributesProvided = externalFileAttributes !== UNDEFINED_VALUE;
-		if (!externalFileAttributesProvided) {
-			externalFileAttributes = 0;
+		if (externalFileAttributesProvided && (!Number.isInteger(externalFileAttributes) || externalFileAttributes < MIN_INT32 || externalFileAttributes > MAX_32_BITS)) {
+			throw new Error(ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES);
 		}
+		externalFileAttributes >>>= 0;
 		if (!options[PROPERTY_NAME_DIRECTORY] && name.endsWith(DIRECTORY_SIGNATURE)) {
 			options[PROPERTY_NAME_DIRECTORY] = true;
 		}
@@ -7457,15 +7459,14 @@
 		if (getLength(rawComment) > MAX_16_BITS) {
 			throw new Error(ERR_INVALID_ENTRY_COMMENT);
 		}
-		const version = getOptionValue(zipWriter, options, PROPERTY_NAME_VERSION);
-		if (version !== UNDEFINED_VALUE && version > MAX_16_BITS) {
-			throw new Error(ERR_INVALID_VERSION);
-		}
+		const version = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_VERSION);
+		checkIntegerOption(version, MAX_16_BITS, ERR_INVALID_VERSION);
 		const lastModDate = getDateOptionValue(zipWriter, options, PROPERTY_NAME_LAST_MODIFICATION_DATE, new Date());
 		const rawLastModDate = getOptionValue(zipWriter, options, PROPERTY_NAME_RAW_LAST_MODIFICATION_DATE);
 		const lastAccessDate = getDateOptionValue(zipWriter, options, PROPERTY_NAME_LAST_ACCESS_DATE);
 		const creationDate = getDateOptionValue(zipWriter, options, PROPERTY_NAME_CREATION_DATE);
-		const internalFileAttributes = getOptionValue(zipWriter, options, PROPERTY_NAME_INTERNAL_FILE_ATTRIBUTES, 0);
+		const internalFileAttributes = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_INTERNAL_FILE_ATTRIBUTES, 0);
+		checkInteger(internalFileAttributes, MAX_16_BITS, ERR_INVALID_INTERNAL_FILE_ATTRIBUTES);
 		const passThrough = checkPassThroughOption(getOptionValue(zipWriter, options, OPTION_PASS_THROUGH));
 		const passThroughCompression = Boolean(passThrough);
 		const passThroughEncryption = passThrough === true;
@@ -9754,6 +9755,7 @@
 	exports.ERR_INVALID_ENTRY_COMMENT = ERR_INVALID_ENTRY_COMMENT;
 	exports.ERR_INVALID_ENTRY_COMMENT_TYPE = ERR_INVALID_ENTRY_COMMENT_TYPE;
 	exports.ERR_INVALID_ENTRY_NAME = ERR_INVALID_ENTRY_NAME;
+	exports.ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES = ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES;
 	exports.ERR_INVALID_EXTRAFIELD = ERR_INVALID_EXTRAFIELD;
 	exports.ERR_INVALID_EXTRAFIELD_DATA = ERR_INVALID_EXTRAFIELD_DATA;
 	exports.ERR_INVALID_EXTRAFIELD_DATA_TYPE = ERR_INVALID_EXTRAFIELD_DATA_TYPE;
@@ -9761,6 +9763,7 @@
 	exports.ERR_INVALID_FILENAME_VALIDATION = ERR_INVALID_FILENAME_VALIDATION;
 	exports.ERR_INVALID_FUNCTION_OPTION = ERR_INVALID_FUNCTION_OPTION;
 	exports.ERR_INVALID_GID = ERR_INVALID_GID;
+	exports.ERR_INVALID_INTERNAL_FILE_ATTRIBUTES = ERR_INVALID_INTERNAL_FILE_ATTRIBUTES;
 	exports.ERR_INVALID_LEVEL = ERR_INVALID_LEVEL;
 	exports.ERR_INVALID_MAX_APPENDED_DATA_SIZE = ERR_INVALID_MAX_APPENDED_DATA_SIZE;
 	exports.ERR_INVALID_MAX_WORKERS = ERR_INVALID_MAX_WORKERS;

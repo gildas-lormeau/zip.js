@@ -45,6 +45,8 @@ async function test() {
 	await readerPasswordKeepsAcceptingEmptyValues();
 	await readerOptionsRejectOtherShapes();
 	await readerOptionsKeepAcceptingObjectsAndFalsyValues();
+	await attributesAndVersionsRejectOtherTypes();
+	await attributesAndVersionsKeepAcceptingValidValues();
 	await msdosAttributesRejectOtherShapes();
 	await msdosAttributesKeepAcceptingValidValues();
 	configureRejectsValuesThatUsedToHang();
@@ -206,6 +208,51 @@ async function unixIdsRejectNonIntegers() {
 	await assertThrows({ gid: 1.5 }, zip.ERR_INVALID_GID, "gid: 1.5");
 	await assertThrows({ unixMode: 0.5 }, zip.ERR_INVALID_UNIX_MODE, "unixMode: 0.5");
 	await readEntries(await buildZip({ uid: 1000, gid: 1000, unixMode: 0o644 }));
+}
+
+// These options had no type check: null, false, an empty string, an object or a word was written as 0, which
+// dropped the unix mode of the entry (externalFileAttributes) or marked it as made by MS-DOS (versionMadeBy).
+async function attributesAndVersionsRejectOtherTypes() {
+	const errorMessages = {
+		externalFileAttributes: zip.ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES,
+		internalFileAttributes: zip.ERR_INVALID_INTERNAL_FILE_ATTRIBUTES,
+		version: zip.ERR_INVALID_VERSION,
+		versionMadeBy: zip.ERR_INVALID_VERSION
+	};
+	for (const [name, message] of Object.entries(errorMessages)) {
+		for (const value of [null, false, true, "", "attributes", NaN, 1.5, {}, [], [1], 2 ** 32, -(2 ** 31) - 1]) {
+			await assertThrows({ [name]: value }, message, name + ": " + describe(value));
+		}
+		if (name != "externalFileAttributes") {
+			await assertThrows({ [name]: -1 }, message, name + ": -1");
+			await assertThrows({ [name]: 65536 }, message, name + ": 65536");
+		}
+	}
+}
+
+// A mode shifted by 16 bits is a negative number as soon as it holds the type of a regular file.
+async function attributesAndVersionsKeepAcceptingValidValues() {
+	const valueCases = [
+		["externalFileAttributes", 0, 0],
+		["externalFileAttributes", 0o100755 << 16, 0x81ed0000],
+		["externalFileAttributes", 0xffffffff, 0xffffffff],
+		["externalFileAttributes", "1", 1],
+		["internalFileAttributes", 0, 0],
+		["internalFileAttributes", 65535, 65535],
+		["internalFileAttributes", "1", 1],
+		["version", 0, 0],
+		["version", 65535, 65535],
+		["version", "45", 45],
+		["versionMadeBy", 0, 0],
+		["versionMadeBy", 65535, 65535],
+		["versionMadeBy", "42", 42]
+	];
+	for (const [name, value, expectedValue] of valueCases) {
+		const [entry] = await readEntries(await buildZip({ [name]: value }));
+		if (entry[name] !== expectedValue) {
+			throw new Error("expected " + name + " " + expectedValue + " for " + describe(value) + " got " + entry[name]);
+		}
+	}
 }
 
 // msdosAttributesRaw was the only one of the four attribute guards checking the range without checking the
