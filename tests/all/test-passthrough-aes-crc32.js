@@ -8,6 +8,7 @@ const PASSWORD = "password";
 const LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
 const CENTRAL_FILE_HEADER_SIGNATURE = 0x02014b50;
 const DATA_DESCRIPTOR_SIGNATURE = 0x08074b50;
+const EXTRAFIELD_TYPE_AES = 0x9901;
 
 export { test };
 
@@ -96,12 +97,13 @@ function findSignature(bytes, signature) {
 }
 
 function getVendorVersion(bytes, headerOffset) {
-	for (let offset = headerOffset; offset < bytes.length - 1; offset++) {
-		if (bytes[offset] == 0x01 && bytes[offset + 1] == 0x99) {
-			return bytes[offset + 4];
-		}
+	const centralHeader = readUint32(bytes, headerOffset) == CENTRAL_FILE_HEADER_SIGNATURE;
+	const filenameLength = readUint16(bytes, headerOffset + (centralHeader ? 28 : 26));
+	let offset = headerOffset + (centralHeader ? 46 : 30) + filenameLength;
+	while (readUint16(bytes, offset) != EXTRAFIELD_TYPE_AES) {
+		offset += 4 + readUint16(bytes, offset + 2);
 	}
-	throw new Error();
+	return readUint16(bytes, offset + 4);
 }
 
 function readUint16(bytes, offset) {
