@@ -5162,7 +5162,6 @@
 				const commentOffset = extraFieldOffset + fileEntry.extraFieldLength;
 				const versionMadeBy = getUint16$1(directoryView, offset + 4);
 				const msDosCompatible = versionMadeBy >> 8 == 0;
-				const unixCompatible = versionMadeBy >> 8 == 3;
 				const commentLength = getUint16$1(directoryView, offset + 32);
 				const endOffset = commentOffset + commentLength;
 				const rawEntryData = new Uint8Array(directoryArray.subarray(filenameOffset, endOffset));
@@ -5261,21 +5260,15 @@
 				}
 				filenames.add(fileEntry.filename);
 				const unixExternalUpper = (fileEntry.externalFileAttributes >> 16) & MAX_16_BITS;
-				if (fileEntry.unixMode === UNDEFINED_VALUE && (unixExternalUpper & (FILE_ATTR_UNIX_DEFAULT_MASK | FILE_ATTR_UNIX_EXECUTABLE_MASK | FILE_ATTR_UNIX_TYPE_DIR)) != 0) {
-					fileEntry.unixMode = unixExternalUpper;
-				}
-				const setuid = Boolean(fileEntry.unixMode & FILE_ATTR_UNIX_SETUID_MASK);
-				const setgid = Boolean(fileEntry.unixMode & FILE_ATTR_UNIX_SETGID_MASK);
-				const sticky = Boolean(fileEntry.unixMode & FILE_ATTR_UNIX_STICKY_MASK);
-				const unixType = fileEntry.unixMode === UNDEFINED_VALUE ? unixExternalUpper : fileEntry.unixMode;
-				const symlink = (unixType & FILE_ATTR_UNIX_TYPE_MASK) == FILE_ATTR_UNIX_TYPE_SYMLINK;
-				const modeIsDir = fileEntry.unixMode !== UNDEFINED_VALUE && ((fileEntry.unixMode & FILE_ATTR_UNIX_TYPE_MASK) == FILE_ATTR_UNIX_TYPE_DIR);
-				const upperIsDir = ((unixExternalUpper & FILE_ATTR_UNIX_TYPE_MASK) == FILE_ATTR_UNIX_TYPE_DIR);
-				const directory = modeIsDir || upperIsDir || (msDosCompatible && msdosAttributes.directory) || fileEntry.filename.endsWith(DIRECTORY_SIGNATURE);
-				const executable = !symlink && !directory && ((fileEntry.unixMode !== UNDEFINED_VALUE)
-					? ((fileEntry.unixMode & FILE_ATTR_UNIX_EXECUTABLE_MASK) != 0)
-					: (unixCompatible && ((unixExternalUpper & FILE_ATTR_UNIX_EXECUTABLE_MASK) != 0)));
+				const setuid = Boolean(unixExternalUpper & FILE_ATTR_UNIX_SETUID_MASK);
+				const setgid = Boolean(unixExternalUpper & FILE_ATTR_UNIX_SETGID_MASK);
+				const sticky = Boolean(unixExternalUpper & FILE_ATTR_UNIX_STICKY_MASK);
+				const unixFileType = unixExternalUpper & FILE_ATTR_UNIX_TYPE_MASK;
+				const symlink = unixFileType == FILE_ATTR_UNIX_TYPE_SYMLINK;
+				const directory = unixFileType == FILE_ATTR_UNIX_TYPE_DIR || (msDosCompatible && msdosAttributes.directory) || fileEntry.filename.endsWith(DIRECTORY_SIGNATURE);
+				const executable = !symlink && !directory && Boolean(unixExternalUpper & FILE_ATTR_UNIX_EXECUTABLE_MASK);
 				Object.assign(fileEntry, {
+					unixMode: unixExternalUpper || UNDEFINED_VALUE,
 					setuid,
 					setgid,
 					sticky,

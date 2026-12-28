@@ -13,6 +13,9 @@ const ATTRIBUTE_CASES = [
 	{ name: "MS-DOS with ignored setuid", options: { msDosCompatible: true, setuid: true }, expected: { setuid: false } },
 	{ name: "MS-DOS symlink", options: { msDosCompatible: true, externalFileAttributes: 0xa1ff0000 }, expected: { symlink: true, unixMode: 0o120777 } },
 	{ name: "MS-DOS with special bits", options: { msDosCompatible: true, externalFileAttributes: 0x8fed0000 }, expected: { setuid: true, setgid: true, sticky: true } },
+	{ name: "mode without permissions", options: { unixMode: 0 }, expected: { unixMode: 0o100000 } },
+	{ name: "mode without owner permissions", options: { unixMode: 0o022 }, expected: { unixMode: 0o100022 } },
+	{ name: "setuid without permissions", options: { unixMode: 0o4000 }, expected: { unixMode: 0o104000, setuid: true } },
 	{ name: "no attributes", options: { externalFileAttributes: 0 }, expected: { unixMode: undefined } },
 	{ name: "MS-DOS platform in versionMadeBy", options: { versionMadeBy: 20 }, expected: { msDosCompatible: true } },
 	{ name: "Unix platform in versionMadeBy", options: { msDosCompatible: true, versionMadeBy: 0x314 }, expected: { msDosCompatible: false } }
