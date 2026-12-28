@@ -142,6 +142,7 @@
 	const SYMBOL_ASYNC_DISPOSE = Symbol.asyncDispose || Symbol();
 	const GET_LOCAL_METADATA = Symbol();
 	const PARENT_DIRECTORY_REGEXP = /(^|[\\/])\.\.([\\/]|$)/;
+	const DOTS_AND_SPACES_REGEXP = /^[. ]*$/;
 	const DRIVE_LETTER_REGEXP = /^[a-zA-Z]:/;
 
 	/*
@@ -6414,7 +6415,7 @@
 		if (PARENT_DIRECTORY_REGEXP.test(filename) || filename.startsWith("/") || filename.startsWith("\\") || DRIVE_LETTER_REGEXP.test(filename)) {
 			return true;
 		}
-		return filenameValidation == STRICTNESS_STRICT && (pathParts.includes(".") || pathParts.includes("") || filename.includes("\0"));
+		return filenameValidation == STRICTNESS_STRICT && (pathParts.some(pathPart => DOTS_AND_SPACES_REGEXP.test(pathPart)) || filename.includes("\0"));
 	}
 
 	function getMaxAppendedDataSize(maxAppendedDataSize, strictness) {
