@@ -398,6 +398,24 @@ async function checkUnknownZip64ExtensibleData() {
 	assertWarning(prependedReader.warnings, zip.WARNING_PREPENDED_DATA);
 	assert(prependedEntries.length == 2, "the entries must stay listed behind prepended data with zip64 extensible data");
 	assert(await prependedEntries[1].getData(new zip.TextWriter()) == "second content", "the entries must stay readable behind prepended data with zip64 extensible data");
+	await checkLargeZip64ExtensibleData(original, zip64Offset);
+}
+
+// The extensible data is not encryption information: read as such, it announces sizes above
+// Number.MAX_SAFE_INTEGER. It also holds the signature of the record right where a record without
+// extensible data would start, which must not be mistaken for the record itself.
+async function checkLargeZip64ExtensibleData(original, zip64Offset) {
+	const extensibleDataLength = 100;
+	const extensibleData = new Uint8Array(extensibleDataLength).fill(0xaa);
+	extensibleData.set([0x50, 0x4b, 0x06, 0x06], extensibleDataLength - 56);
+	const data = concat(original.subarray(0, zip64Offset + 56), extensibleData, original.subarray(zip64Offset + 56));
+	getView(data).setBigUint64(zip64Offset + 4, BigInt(44 + extensibleDataLength), true);
+	for (const prependedLength of [0, JUNK_LENGTH]) {
+		const { reader, entries } = await readEntries(concat(new Uint8Array(prependedLength), data));
+		assertWarning(reader.warnings, zip.WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA);
+		assert(entries.length == 2, "the entries must stay listed with large zip64 extensible data");
+		assert(await entries[1].getData(new zip.TextWriter()) == "second content", "the entries must stay readable with large zip64 extensible data");
+	}
 }
 
 async function checkMismatchedZip64EndOfCentralDirectory() {

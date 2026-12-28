@@ -4990,11 +4990,11 @@
 					let endOfDirectoryView = getDataView(endOfDirectoryArray);
 					if (endOfDirectoryArray.length < ZIP64_END_OF_CENTRAL_DIR_LENGTH || getUint32$1(endOfDirectoryView, 0) != ZIP64_END_OF_CENTRAL_DIR_SIGNATURE) {
 						const locatorOffset = endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH;
-						let expectedDirectoryDataOffset = locatorOffset - ZIP64_END_OF_CENTRAL_DIR_LENGTH;
-						if (!await startsWithSignature(reader, expectedDirectoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_SIGNATURE)) {
-							expectedDirectoryDataOffset = await findZip64EndOfDirectoryOffset(reader, locatorOffset);
+						let expectedDirectoryDataOffset = await findZip64EndOfDirectoryOffset(reader, locatorOffset);
+						if (expectedDirectoryDataOffset === UNDEFINED_VALUE) {
+							expectedDirectoryDataOffset = locatorOffset - ZIP64_END_OF_CENTRAL_DIR_LENGTH;
 						}
-						if (expectedDirectoryDataOffset !== UNDEFINED_VALUE && expectedDirectoryDataOffset >= 0 &&
+						if (await startsWithSignature(reader, expectedDirectoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_SIGNATURE) &&
 							directoryDataOffset != expectedDirectoryDataOffset) {
 							const originalDirectoryDataOffset = directoryDataOffset;
 							directoryDataOffset = expectedDirectoryDataOffset;
@@ -5804,8 +5804,8 @@
 
 	function getDirectoryEncryptionInfo(rawExtensibleData) {
 		const directoryEncryptionInfo = { rawExtensibleData };
-		if (rawExtensibleData.length >= 28) {
-			const extensibleDataView = getDataView(rawExtensibleData);
+		const extensibleDataView = getDataView(rawExtensibleData);
+		if (rawExtensibleData.length >= 28 && hasSafeUint64(extensibleDataView, 2) && hasSafeUint64(extensibleDataView, 10)) {
 			const hashDataLength = getUint16$1(extensibleDataView, 26);
 			Object.assign(directoryEncryptionInfo, {
 				compressionMethod: getUint16$1(extensibleDataView, 0),
@@ -6624,11 +6624,14 @@
 	}
 
 	function getBigUint64(view, offset) {
-		const value = view.getBigUint64(offset, true);
-		if (value > MAX_SAFE_UINT64) {
+		if (!hasSafeUint64(view, offset)) {
 			throw new Error(ERR_UNSUPPORTED_UINT64);
 		}
-		return Number(value);
+		return Number(view.getBigUint64(offset, true));
+	}
+
+	function hasSafeUint64(view, offset) {
+		return view.getBigUint64(offset, true) <= MAX_SAFE_UINT64;
 	}
 
 	var zipReader = /*#__PURE__*/Object.freeze({
