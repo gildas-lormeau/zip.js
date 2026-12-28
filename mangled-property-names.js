@@ -28,6 +28,7 @@ const MANGLED_PROPERTY_NAMES = [
 	"decryptedDirectory",
 	"defaultBufferSize",
 	"defaultLastModDate",
+	"defaultReadRanges",
 	"destinationError",
 	"destinationFailed",
 	"directWrites",

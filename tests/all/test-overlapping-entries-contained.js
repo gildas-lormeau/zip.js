@@ -78,7 +78,7 @@ async function detectsAnOverlapUnderTheLocalDirectoryCheck(array, recordOffsets)
 		view.setUint32(sizeOffset, stretchedSize, true);
 		view.setUint32(uncompressedSizeOffset, stretchedSize, true);
 	}
-	const lenientZipReader = new zip.ZipReader(new zip.Uint8ArrayReader(array));
+	const lenientZipReader = new zip.ZipReader(new zip.Uint8ArrayReader(array), { checkOverlappingEntry: false });
 	const lenientEntries = await lenientZipReader.getEntries();
 	try {
 		const stretchedData = await lenientEntries[0].getData(new zip.Uint8ArrayWriter());

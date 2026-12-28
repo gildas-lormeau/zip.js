@@ -154,11 +154,19 @@ when [ZipReaderOptions#strictness](ZipReaderOptions.md#strictness) is `"strict"`
  overlaps with another entry on which [FileEntry#getData](FileEntry.md#getdata) has already been called (with the option
 `checkOverlappingEntry` or  `checkOverlappingEntryOnly` set to `true`).
 
+#### Remarks
+
+When the option is not set, an entry whose header or compressed data overlaps another entry already read
+without the option is rejected with the same error, unless [ZipReaderOptions#strictness](ZipReaderOptions.md#strictness) is
+`"tolerant"`. Without this check, a small zip file could store many entries sharing the same compressed data
+and expand it once per entry. The data descriptors are not read in this case, so they are not part of the
+comparison. Set the option to `true` to include them, or to `false` to read overlapping entries, e.g. in a
+zip file storing identical files only once.
+
 #### Default Value
 
-```ts
-false
-```
+`undefined`, i.e. the check ignores the data descriptors and is disabled when
+[ZipReaderOptions#strictness](ZipReaderOptions.md#strictness) is `"tolerant"`.
 
 #### Inherited from
 

@@ -2021,7 +2021,16 @@ export interface ZipReaderOptions {
    *  overlaps with another entry on which {@link FileEntry#getData} has already been called (with the option
    * `checkOverlappingEntry` or  `checkOverlappingEntryOnly` set to `true`).
    *
-   * @defaultValue false
+   * @remarks
+   * When the option is not set, an entry whose header or compressed data overlaps another entry already read
+   * without the option is rejected with the same error, unless {@link ZipReaderOptions#strictness} is
+   * `"tolerant"`. Without this check, a small zip file could store many entries sharing the same compressed data
+   * and expand it once per entry. The data descriptors are not read in this case, so they are not part of the
+   * comparison. Set the option to `true` to include them, or to `false` to read overlapping entries, e.g. in a
+   * zip file storing identical files only once.
+   *
+   * @defaultValue `undefined`, i.e. the check ignores the data descriptors and is disabled when
+   * {@link ZipReaderOptions#strictness} is `"tolerant"`.
    */
   checkOverlappingEntry?: boolean;
   /**
@@ -5607,8 +5616,8 @@ export const ERR_SPLIT_ZIP_FILE: string;
 /**
  * Overlapping entry error
  *
- * @remarks Thrown by {@link FileEntry#getData} when {@link ZipReaderOptions#checkOverlappingEntry} is set and the
- * data of the entry overlaps the data of an entry already read. The thrown error carries the other entry in its
+ * @remarks Thrown by {@link FileEntry#getData} when the data of the entry overlaps the data of an entry already
+ * read (see {@link ZipReaderOptions#checkOverlappingEntry}). The thrown error carries the other entry in its
  * `overlappingEntry` property. Also thrown by {@link ZipWriter#appendZip} when the data of a copied entry runs
  * into the next entry or into the central directory (see {@link ZipWriterAppendZipOptions#filter}).
  */

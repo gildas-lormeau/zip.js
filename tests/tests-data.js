@@ -235,6 +235,7 @@ export default ([
 	{ title: "No worker", script: "./test-no-worker.js" },
 	{ title: "Overlapping entries only", script: "./test-overlapping-entries-only.js" },
 	{ title: "Overlapping entries", script: "./test-overlapping-entries.js" },
+	{ title: "Overlapping entries (default)", script: "./test-overlapping-entries-default.js" },
 	{ title: "Overlapping entries (contained)", script: "./test-overlapping-entries-contained.js" },
 	{ title: "Parallel reads", script: "./test-parallel-reads.js" },
 	{ title: "Parallel writes (auto buffered)", script: "./test-parallel-writes-auto-buffered.js" },

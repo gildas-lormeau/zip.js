@@ -4899,7 +4899,8 @@
 			Object.assign(this, {
 				reader: new GenericReader(reader),
 				options: options || {},
-				readRanges: { indexes: new Set(), sortedRanges: [], pendingRanges: [] },
+				readRanges: createReadRanges(),
+				defaultReadRanges: createReadRanges(),
 				entriesMissingZip64ExtraField: new WeakSet()
 			});
 		}
@@ -5513,7 +5514,7 @@
 
 		async getData(writer, fileEntry, zipReader, options = {}) {
 			const zipEntry = this;
-			const { readRanges, directoryOffset } = zipReader;
+			const { readRanges, defaultReadRanges, directoryOffset } = zipReader;
 			const config = getConfiguration();
 			const {
 				reader,
@@ -5569,11 +5570,11 @@
 			const size = compressedSize;
 			const signal = checkSignalOption(getOptionValue$1(zipEntry, options, OPTION_SIGNAL));
 			throwIfAborted(signal);
-			let checkOverlappingEntry = getOptionValue$1(zipEntry, options, OPTION_CHECK_OVERLAPPING_ENTRY);
 			const checkOverlappingEntryOnly = getOptionValue$1(zipEntry, options, OPTION_CHECK_OVERLAPPING_ENTRY_ONLY);
-			if (checkOverlappingEntryOnly) {
-				checkOverlappingEntry = true;
-			}
+			const checkOverlappingEntry = checkOverlappingEntryOnly || getOptionValue$1(zipEntry, options, OPTION_CHECK_OVERLAPPING_ENTRY);
+			const rejectOverlappingEntry = checkOverlappingEntry === UNDEFINED_VALUE ?
+				getStrictness(options, zipEntry.options) != STRICTNESS_TOLERANT :
+				checkOverlappingEntry;
 			const { onstart, onprogress, onend } = options;
 			const compressed = compressionMethod != COMPRESSION_METHOD_STORE && !passThroughCompression;
 			const outputSize = passThroughCompression ?
@@ -5615,7 +5616,7 @@
 				config,
 				streamOptions: { signal, size, onstart, onprogress, onend }
 			};
-			if (checkOverlappingEntry) {
+			if (rejectOverlappingEntry) {
 				await detectOverlappingEntry({
 					reader,
 					fileEntry,
@@ -5625,10 +5626,12 @@
 					compressedSize,
 					uncompressedSize,
 					dataOffset,
-					dataDescriptor: dataDescriptor || localDirectory.bitFlag.dataDescriptor,
+					dataDescriptor: checkOverlappingEntry && (dataDescriptor || localDirectory.bitFlag.dataDescriptor),
 					extraFieldZip64: extraFieldZip64 || localDirectory.extraFieldZip64,
-					readRanges
+					readRanges: checkOverlappingEntry ? readRanges : defaultReadRanges
 				});
+			}
+			if (checkOverlappingEntry) {
 				validateDataDescriptor(zipEntry, localDirectory, checkLocalDirectory ? UNDEFINED_VALUE : warnings);
 			}
 			let writable, abortError, aborted;
@@ -6190,6 +6193,10 @@
 			}
 			offset += 4;
 		});
+	}
+
+	function createReadRanges() {
+		return { indexes: new Set(), sortedRanges: [], pendingRanges: [] };
 	}
 
 	async function detectOverlappingEntry({
