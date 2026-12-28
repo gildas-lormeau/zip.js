@@ -7343,7 +7343,7 @@
 	function resolveAttributes(zipWriter, name, options) {
 		let msDosCompatible = getOptionValue(zipWriter, options, PROPERTY_NAME_MS_DOS_COMPATIBLE);
 		let versionMadeBy = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_VERSION_MADE_BY, msDosCompatible ? VERSION_MADE_BY_MSDOS : VERSION_MADE_BY_UNIX);
-		const executable = getOptionValue(zipWriter, options, PROPERTY_NAME_EXECUTABLE);
+		let executable = getOptionValue(zipWriter, options, PROPERTY_NAME_EXECUTABLE);
 		const uid = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_UID);
 		const gid = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_GID);
 		let unixMode = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_UNIX_MODE);
@@ -7446,9 +7446,14 @@
 		msdosAttributes = decodeMsdosAttributes(msdosAttributesRaw);
 		const unixExternalUpper = (externalFileAttributes >> 16) & MAX_16_BITS;
 		const symlink = unixMode !== UNDEFINED_VALUE && ((unixMode & FILE_ATTR_UNIX_TYPE_MASK) == FILE_ATTR_UNIX_TYPE_SYMLINK);
+		const unixType = unixMode === UNDEFINED_VALUE ? unixExternalUpper : unixMode;
+		const unixFileType = unixType & FILE_ATTR_UNIX_TYPE_MASK;
+		executable = !directory && unixFileType != FILE_ATTR_UNIX_TYPE_SYMLINK && unixFileType != FILE_ATTR_UNIX_TYPE_DIR &&
+			Boolean(unixType & FILE_ATTR_UNIX_EXECUTABLE_MASK);
 		return {
 			name,
 			resolvedOptions: {
+				executable,
 				versionMadeBy,
 				msDosCompatible: Boolean(msDosCompatible),
 				externalFileAttributes,
