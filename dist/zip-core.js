@@ -2094,9 +2094,6 @@
 						await writer.write(new Uint8Array(0));
 					}
 				}
-				if (outputCrc32) {
-					await writer.write(new Uint8Array(0));
-				}
 				const trailer = new Uint8Array(GZIP_TRAILER_LENGTH);
 				const dataView = getDataView(trailer);
 				dataView.setUint32(0, outputCrc32 ? outputCrc32.get() : crc32, true);
