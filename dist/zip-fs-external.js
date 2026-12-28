@@ -7368,14 +7368,14 @@ function getDosTimeHighByte(lastModDate) {
 function resolveAttributes(zipWriter, name, options) {
 	let msDosCompatible = getOptionValue(zipWriter, options, PROPERTY_NAME_MS_DOS_COMPATIBLE);
 	let versionMadeBy = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_VERSION_MADE_BY, msDosCompatible ? VERSION_MADE_BY_MSDOS : VERSION_MADE_BY_UNIX);
-	let executable = getOptionValue(zipWriter, options, PROPERTY_NAME_EXECUTABLE);
+	const executable = getOptionValue(zipWriter, options, PROPERTY_NAME_EXECUTABLE);
 	const uid = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_UID);
 	const gid = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_GID);
 	let unixMode = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_UNIX_MODE);
 	let unixExtraFieldType = getOptionValue(zipWriter, options, OPTION_UNIX_EXTRA_FIELD_TYPE);
-	let setuid = getOptionValue(zipWriter, options, PROPERTY_NAME_SETUID);
-	let setgid = getOptionValue(zipWriter, options, PROPERTY_NAME_SETGID);
-	let sticky = getOptionValue(zipWriter, options, PROPERTY_NAME_STICKY);
+	const setuid = getOptionValue(zipWriter, options, PROPERTY_NAME_SETUID);
+	const setgid = getOptionValue(zipWriter, options, PROPERTY_NAME_SETGID);
+	const sticky = getOptionValue(zipWriter, options, PROPERTY_NAME_STICKY);
 	checkInteger(versionMadeBy, MAX_16_BITS, ERR_INVALID_VERSION);
 	checkIntegerOption(uid, MAX_32_BITS, ERR_INVALID_UID);
 	checkIntegerOption(gid, MAX_32_BITS, ERR_INVALID_GID);
@@ -7438,18 +7438,12 @@ function resolveAttributes(zipWriter, name, options) {
 		unixMode = unixMode === UNDEFINED_VALUE ? defaultUnixMode : (unixMode & MAX_16_BITS);
 		if (setuid) {
 			unixMode |= FILE_ATTR_UNIX_SETUID_MASK;
-		} else {
-			setuid = Boolean(unixMode & FILE_ATTR_UNIX_SETUID_MASK);
 		}
 		if (setgid) {
 			unixMode |= FILE_ATTR_UNIX_SETGID_MASK;
-		} else {
-			setgid = Boolean(unixMode & FILE_ATTR_UNIX_SETGID_MASK);
 		}
 		if (sticky) {
 			unixMode |= FILE_ATTR_UNIX_STICKY_MASK;
-		} else {
-			sticky = Boolean(unixMode & FILE_ATTR_UNIX_STICKY_MASK);
 		}
 		if (!externalFileAttributesProvided || unixModeProvided) {
 			if (directory) {
@@ -7470,27 +7464,25 @@ function resolveAttributes(zipWriter, name, options) {
 	msdosAttributesRaw = externalFileAttributes & MAX_8_BITS;
 	msdosAttributes = decodeMsdosAttributes(msdosAttributesRaw);
 	const unixExternalUpper = (externalFileAttributes >> 16) & MAX_16_BITS;
-	const symlink = unixMode !== UNDEFINED_VALUE && ((unixMode & FILE_ATTR_UNIX_TYPE_MASK) == FILE_ATTR_UNIX_TYPE_SYMLINK);
-	const unixType = unixMode === UNDEFINED_VALUE ? unixExternalUpper : unixMode;
-	const unixFileType = unixType & FILE_ATTR_UNIX_TYPE_MASK;
-	executable = !directory && unixFileType != FILE_ATTR_UNIX_TYPE_SYMLINK && unixFileType != FILE_ATTR_UNIX_TYPE_DIR &&
-		Boolean(unixType & FILE_ATTR_UNIX_EXECUTABLE_MASK);
+	const unixFileType = unixExternalUpper & FILE_ATTR_UNIX_TYPE_MASK;
+	const symlink = unixFileType == FILE_ATTR_UNIX_TYPE_SYMLINK;
 	return {
 		name,
 		resolvedOptions: {
-			executable,
+			executable: !directory && !symlink && unixFileType != FILE_ATTR_UNIX_TYPE_DIR &&
+				Boolean(unixExternalUpper & FILE_ATTR_UNIX_EXECUTABLE_MASK),
 			versionMadeBy,
-			msDosCompatible: Boolean(msDosCompatible),
+			msDosCompatible: versionMadeBy >> 8 == 0,
 			externalFileAttributes,
 			unixExternalUpper,
 			uid,
 			gid,
-			unixMode,
+			unixMode: unixExternalUpper || UNDEFINED_VALUE,
 			unixExtraFieldType,
 			symlink,
-			setuid,
-			setgid,
-			sticky,
+			setuid: Boolean(unixExternalUpper & FILE_ATTR_UNIX_SETUID_MASK),
+			setgid: Boolean(unixExternalUpper & FILE_ATTR_UNIX_SETGID_MASK),
+			sticky: Boolean(unixExternalUpper & FILE_ATTR_UNIX_STICKY_MASK),
 			msdosAttributesRaw,
 			msdosAttributes
 		}
