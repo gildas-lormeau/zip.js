@@ -18,10 +18,42 @@ const ATTRIBUTE_CASES = [
 	{ name: "Unix platform in versionMadeBy", options: { msDosCompatible: true, versionMadeBy: 0x314 }, expected: { msDosCompatible: false } }
 ];
 
+const LAST_MODIFICATION_DATE = new Date(Date.UTC(2024, 3, 5, 6, 7, 9, 123));
+const LAST_ACCESS_DATE = new Date(Date.UTC(2024, 3, 6, 6, 7, 9, 456));
+const CREATION_DATE = new Date(Date.UTC(2024, 3, 4, 6, 7, 9, 789));
+const DATES = { lastModDate: LAST_MODIFICATION_DATE, lastAccessDate: LAST_ACCESS_DATE, creationDate: CREATION_DATE };
+const PASSWORD = "password";
+const CONTENT_PROPERTY_NAMES = ["compressionMethod", "encrypted", "zipCrypto", "lastModDate", "rawLastModDate", "lastAccessDate", "creationDate"];
+const CONTENT_CASES = [
+	{ name: "AES", options: { password: PASSWORD }, expected: { compressionMethod: 8, zipCrypto: false } },
+	{ name: "stored AES", options: { password: PASSWORD, level: 0 }, expected: { compressionMethod: 0 } },
+	{ name: "ZipCrypto", options: { password: PASSWORD, zipCrypto: true }, expected: { compressionMethod: 8, zipCrypto: true } },
+	{ name: "ZipCrypto without password", options: { zipCrypto: true }, expected: { zipCrypto: false } },
+	{ name: "dates", options: DATES, expected: DATES },
+	{
+		name: "dates without NTFS field", options: { ...DATES, ntfsTimestamp: false }, expected: {
+			lastModDate: truncateToSecond(LAST_MODIFICATION_DATE),
+			lastAccessDate: truncateToSecond(LAST_ACCESS_DATE),
+			creationDate: truncateToSecond(CREATION_DATE)
+		}
+	},
+	{ name: "dates without extended timestamp", options: { ...DATES, extendedTimestamp: false }, expected: { lastAccessDate: undefined, creationDate: undefined } },
+	{
+		name: "NTFS field without access and creation dates", options: { lastModDate: LAST_MODIFICATION_DATE, ntfsTimestamp: true }, expected: {
+			lastModDate: LAST_MODIFICATION_DATE,
+			lastAccessDate: LAST_MODIFICATION_DATE,
+			creationDate: LAST_MODIFICATION_DATE
+		}
+	}
+];
+
 async function test() {
 	zip.configure({ chunkSize: 128, useWebWorkers: false });
 	for (const testCase of ATTRIBUTE_CASES) {
 		await checkCase(testCase, ATTRIBUTE_PROPERTY_NAMES);
+	}
+	for (const testCase of CONTENT_CASES) {
+		await checkCase(testCase, CONTENT_PROPERTY_NAMES);
 	}
 	await zip.terminateWorkers();
 }
@@ -33,6 +65,8 @@ async function checkCase({ name, options, expected }, propertyNames) {
 	await zipWriter.close();
 	const zipReader = new zip.ZipReader(new zip.BlobReader(await blobWriter.getData()));
 	const [entry] = await zipReader.getEntries();
+	// reads the local header, which is the only one to hold the access and creation dates of the extended timestamp
+	await entry.getData(new zip.TextWriter(), { password: options.password });
 	await zipReader.close();
 	for (const propertyName of propertyNames) {
 		const addedValue = getComparableValue(addedEntry[propertyName]);
@@ -47,6 +81,10 @@ async function checkCase({ name, options, expected }, propertyNames) {
 			throw new Error(`${name}: expected ${propertyName} ${getComparableValue(expectedValue)} got ${value}`);
 		}
 	}
+}
+
+function truncateToSecond(date) {
+	return new Date(Math.floor(date.getTime() / 1000) * 1000);
 }
 
 function getComparableValue(value) {

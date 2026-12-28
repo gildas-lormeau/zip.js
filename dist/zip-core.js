@@ -7859,6 +7859,8 @@
 			headerArray,
 			headerView,
 			lastModDate,
+			lastAccessDate,
+			creationDate,
 			rawLastModDate,
 			encrypted,
 			compressed,
@@ -7877,8 +7879,6 @@
 		const { dataDescriptorArray } = dataDescriptorInfo;
 		const {
 			rawFilename,
-			lastAccessDate,
-			creationDate,
 			password,
 			rawPassword,
 			level,
@@ -8035,7 +8035,7 @@
 			creationDate,
 			lastAccessDate,
 			encrypted: Boolean(encrypted),
-			zipCrypto: Boolean(zipCrypto),
+			zipCrypto: Boolean(encrypted && zipCrypto),
 			size: metadataSize + compressedSize,
 			compressionMethod,
 			version,
@@ -8202,6 +8202,7 @@
 		if (version === UNDEFINED_VALUE) {
 			version = compressionMethod == COMPRESSION_METHOD_STORE && !directory && !encrypted ? VERSION_STORE : VERSION_DEFLATE;
 		}
+		let headerCompressionMethod = compressionMethod;
 		const { codecVersionNeeded } = options;
 		if (compressed && codecVersionNeeded !== UNDEFINED_VALUE) {
 			version = version > codecVersionNeeded ? version : codecVersionNeeded;
@@ -8215,7 +8216,7 @@
 				rawExtraFieldAES[EXTRAFIELD_OFFSET_AES_VENDOR_VERSION] = VENDOR_VERSION_AE_1;
 			}
 			setUint16(getDataView(rawExtraFieldAES), EXTRAFIELD_OFFSET_AES_COMPRESSION_METHOD, compressionMethod);
-			compressionMethod = COMPRESSION_METHOD_AES;
+			headerCompressionMethod = COMPRESSION_METHOD_AES;
 		}
 		const localExtraFieldZip64Length = writeLocalExtraFieldZip64 ? getLength(rawLocalExtraFieldZip64) : 0;
 		const extraFieldLength = localExtraFieldZip64Length + getLength(rawExtraFieldAES, rawExtraFieldExtendedTimestamp, rawExtraFieldNTFS, rawExtraFieldUnix, rawExtraField, rawLocalExtraField);
@@ -8225,17 +8226,25 @@
 		}
 		const dosLastModDate = new Date(Math.ceil(Math.floor(lastModDate.getTime() / 1000) / 2) * 2000);
 		const clampedLastModDate = dosLastModDate < MIN_DATE ? MIN_DATE : dosLastModDate > MAX_DATE ? MAX_DATE : dosLastModDate;
-		const storedLastModDate = getLength(rawExtraFieldExtendedTimestamp) ?
-			new Date(getTimeUnix(lastModDate) * 1000) :
-			getLength(rawExtraFieldNTFS) ? lastModDate : clampedLastModDate;
+		let storedLastModDate = clampedLastModDate;
+		let storedLastAccessDate, storedCreationDate;
+		if (getLength(rawExtraFieldNTFS)) {
+			storedLastModDate = lastModDate;
+			storedLastAccessDate = lastAccessDate || lastModDate;
+			storedCreationDate = creationDate || lastModDate;
+		} else if (getLength(rawExtraFieldExtendedTimestamp)) {
+			storedLastModDate = getDateUnix(lastModDate);
+			storedLastAccessDate = lastAccessDate && getDateUnix(lastAccessDate);
+			storedCreationDate = creationDate && getDateUnix(creationDate);
+		}
 		const {
 			headerArray,
 			headerView,
 			rawLastModDate
 		} = getHeaderArrayData({
 			version,
-			bitFlag: getBitFlag(level, useUnicodeFileNames, dataDescriptor, encrypted, compressionMethod),
-			compressionMethod,
+			bitFlag: getBitFlag(level, useUnicodeFileNames, dataDescriptor, encrypted, headerCompressionMethod),
+			compressionMethod: headerCompressionMethod,
 			uncompressedSize,
 			compressedSize,
 			lastModDate: clampedLastModDate,
@@ -8277,6 +8286,8 @@
 			headerArray,
 			headerView,
 			lastModDate: storedLastModDate,
+			lastAccessDate: storedLastAccessDate,
+			creationDate: storedCreationDate,
 			lastModDateClamped: storedLastModDate === clampedLastModDate && dosLastModDate.getTime() != clampedLastModDate.getTime(),
 			rawLastModDate,
 			encrypted,
@@ -8945,6 +8956,10 @@
 
 	function getTimeUnix(date) {
 		return Math.floor(date.getTime() / 1000);
+	}
+
+	function getDateUnix(date) {
+		return new Date(clampUnixTime(getTimeUnix(date)) * 1000);
 	}
 
 	function inUnixTimeRange(timeUnix) {
