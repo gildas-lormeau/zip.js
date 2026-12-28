@@ -170,10 +170,10 @@ jobs:
             browser: firefox
             version: '79.0'
             search: 'withStreamsPolyfill'
-          # safari loses its WebDriver session probabilistically on the 3-core mac tier, on both
-          # images (actions/runner-images#14585, closed without a fix); macos-15 fails measurably
-          # less often than macos-26, and browser-runner.js retries the suite with a fresh browser
-          - os: macos-15
+          # the arm64 images (macos-15, macos-26) are often short of runners, the job is then cancelled
+          # after 15 minutes without starting; safaridriver fails to launch safari on macos-26-intel.
+          # the macos 15 images are retired on 2027-11-29 (actions/runner-images#15456)
+          - os: macos-15-intel
             browser: safari
             version: 'latest'
 
