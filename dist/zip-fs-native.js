@@ -3692,6 +3692,13 @@
 
 		constructor(dataURI) {
 			super();
+			const commaIndex = dataURI.indexOf(",");
+			if (commaIndex != -1) {
+				const data = dataURI.slice(commaIndex + 1)
+					.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
+					.replace(/[\t\n\f\r ]/g, "");
+				dataURI = dataURI.slice(0, commaIndex + 1) + data;
+			}
 			let dataEnd = dataURI.length;
 			while (dataURI.charAt(dataEnd - 1) == "=") {
 				dataEnd--;
@@ -10167,7 +10174,7 @@
 				data: dataURI,
 				Reader: Data64URIReader,
 				Writer: Data64URIWriter,
-				uncompressedSize: getData64URISize(dataURI)
+				uncompressedSize: new Data64URIReader(dataURI).size
 			});
 		}
 
@@ -10240,7 +10247,7 @@
 				Reader: Data64URIReader,
 				Writer: Data64URIWriter,
 				options,
-				uncompressedSize: getData64URISize(dataURI)
+				uncompressedSize: new Data64URIReader(dataURI).size
 			});
 		}
 
@@ -11209,15 +11216,6 @@
 			uncompressedSize: uncompressedSize === UNDEFINED_VALUE ? 0 : uncompressedSize,
 			undeterminedSize: uncompressedSize === UNDEFINED_VALUE
 		});
-	}
-
-	function getData64URISize(dataURI) {
-		let dataEnd = dataURI.length;
-		while (dataURI.charAt(dataEnd - 1) == "=") {
-			dataEnd--;
-		}
-		const dataStart = dataURI.indexOf(",") + 1;
-		return Math.floor((dataEnd - dataStart) * 0.75);
 	}
 
 	function isImplicitDirectory(child) {

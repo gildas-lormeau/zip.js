@@ -3700,6 +3700,13 @@
 
 		constructor(dataURI) {
 			super();
+			const commaIndex = dataURI.indexOf(",");
+			if (commaIndex != -1) {
+				const data = dataURI.slice(commaIndex + 1)
+					.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
+					.replace(/[\t\n\f\r ]/g, "");
+				dataURI = dataURI.slice(0, commaIndex + 1) + data;
+			}
 			let dataEnd = dataURI.length;
 			while (dataURI.charAt(dataEnd - 1) == "=") {
 				dataEnd--;
