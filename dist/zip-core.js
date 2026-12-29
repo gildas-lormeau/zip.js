@@ -3690,6 +3690,10 @@
 
 		constructor(dataURI) {
 			super();
+			const commaIndex = dataURI.indexOf(",");
+			if (commaIndex != -1) {
+				dataURI = dataURI.slice(0, commaIndex + 1) + dataURI.slice(commaIndex + 1).replace(/[\t\n\f\r ]/g, "");
+			}
 			let dataEnd = dataURI.length;
 			while (dataURI.charAt(dataEnd - 1) == "=") {
 				dataEnd--;

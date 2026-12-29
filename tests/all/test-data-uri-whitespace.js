@@ -1,8 +1,9 @@
-/* global btoa */
+/* global btoa, TextDecoder */
 import * as zip from "../zip-lib.js";
 
 const FILENAME = "lorem.txt";
 const TEXT_CONTENT = "Lorem ipsum dolor sit amet, consectetuer adipiscing elit.";
+const REPLACED_TEXT_CONTENT = "Aliquam erat volutpat. Sed do eiusmod tempor.";
 
 export { test };
 
@@ -28,8 +29,33 @@ async function test() {
 		if (await entry.getText() != TEXT_CONTENT) {
 			throw new Error("reading a filesystem entry added from a wrapped data URI must return its content");
 		}
+		entry.replaceData64URI(wrapBase64("data:text/plain;base64," + btoa(REPLACED_TEXT_CONTENT)));
+		if (entry.uncompressedSize != REPLACED_TEXT_CONTENT.length) {
+			throw new Error("the size of a replaced data URI must ignore the whitespace");
+		}
+		if (await entry.getText() != REPLACED_TEXT_CONTENT) {
+			throw new Error("reading a filesystem entry replaced with a wrapped data URI must return its content");
+		}
+		await testSmallReads();
 	} finally {
 		await zip.terminateWorkers();
+	}
+}
+
+async function testSmallReads() {
+	const reader = new zip.Data64URIReader(wrapBase64("data:text/plain;base64," + btoa(TEXT_CONTENT)));
+	if (reader.size != TEXT_CONTENT.length) {
+		throw new Error("the size of the reader must ignore the whitespace");
+	}
+	for (let length = 1; length <= 7; length++) {
+		let text = "";
+		for (let offset = 0; offset < reader.size; offset += length) {
+			const array = await reader.readUint8Array(offset, Math.min(length, reader.size - offset));
+			text += new TextDecoder().decode(array);
+		}
+		if (text != TEXT_CONTENT) {
+			throw new Error("reading a wrapped data URI by " + length + " bytes must return its content");
+		}
 	}
 }
 
