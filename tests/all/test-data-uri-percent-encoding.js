@@ -9,6 +9,7 @@ const PAYLOAD = btoa(String.fromCharCode(...CONTENT));
 const ENCODED_PAYLOADS = {
 	"encodeURIComponent()": encodeURIComponent(PAYLOAD),
 	"lowercase digits": PAYLOAD.replace(/\+/g, "%2b").replace(/\//g, "%2f").replace(/=/g, "%3d"),
+	"fragment after encoded padding": encodeURIComponent(PAYLOAD) + "#page=2",
 	"padding only": PAYLOAD.replace(/=/g, "%3D"),
 	"line breaks": PAYLOAD.replace(/(.{76})/g, "$1%0D%0A")
 };
