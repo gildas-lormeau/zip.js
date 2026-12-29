@@ -116,6 +116,7 @@ export default ([
 	{ title: "Data descriptor signature", script: "./test-data-descriptor-signature.js" },
 	{ title: "Data descriptor", script: "./test-data-descriptor.js" },
 	{ title: "Data URI", script: "./test-data-uri.js" },
+	{ title: "Data URI (percent-encoded base64)", script: "./test-data-uri-percent-encoding.js" },
 	{ title: "Data URI (small chunks)", script: "./test-data-uri-chunks.js" },
 	{ title: "Data URI (whitespace in base64)", script: "./test-data-uri-whitespace.js" },
 	{ title: "Deflate64", script: "./test-deflate64.js" },
