@@ -1,3 +1,5 @@
+/* global URL, fetch */
+
 // Copying one entry from a ZipReader into a ZipWriter needs about ten properties forwarded, and a caller
 // who forwards the obvious subset gets silent corruption rather than an error: an encrypted entry lands
 // marked `encrypted=false` over untouched ciphertext. The `entry` option hands the source entry to the
@@ -12,6 +14,7 @@ const NEW_PASSWORD = "new-password";
 const USER_EXTRA_FIELD_TYPE = 0xcafe;
 const USER_EXTRA_FIELD_DATA = new Uint8Array([1, 2, 3, 4]);
 const SOURCE_DATE = new Date("2001-02-03T04:05:06Z");
+const NO_DESCRIPTOR_URL = new URL("./../data/lorem-7z-zipcrypto.zip", import.meta.url).href;
 
 export { test };
 
@@ -24,6 +27,7 @@ async function test() {
 		await forwardsOnlyTheCompressionStageWhenReencrypting();
 		await keepsTheMetadataWithoutPassThrough();
 		await rejectsAZipCryptoDateChange();
+		await keepsTheDataDescriptorStateOfAZipCryptoEntry();
 		await allowsAZipCryptoDateChangeWhenOnlyTheCompressionStagePasses();
 		await rejectsAnAE2SourceWhichWouldStoreNoChecksum();
 		await rejectsValuesWhichAreNotEntries();
@@ -177,20 +181,60 @@ async function rejectsAZipCryptoDateChange() {
 			lastModDate: new Date("2011-12-13T14:15:16Z")
 		});
 	}, zip.ERR_ZIP_CRYPTO_LAST_MOD_DATE, "changing the date of a ZipCrypto entry");
+	await assertThrows(() => {
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		return zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), {
+			passThrough: true,
+			entry,
+			rawLastModDate: entry.rawLastModDate ^ 0x800
+		});
+	}, zip.ERR_ZIP_CRYPTO_LAST_MOD_DATE, "changing the raw date of a ZipCrypto entry");
+	await assertThrows(() => {
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter(), { rawLastModDate: entry.rawLastModDate ^ 0x800 });
+		return zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), {
+			passThrough: true,
+			entry,
+			lastModDate: entry.lastModDate
+		});
+	}, zip.ERR_ZIP_CRYPTO_LAST_MOD_DATE, "writing a ZipCrypto entry with the raw date of the writer");
 	const sameHighByteDate = new Date(SOURCE_DATE.getTime() + 60000);
-	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
-	await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), {
-		passThrough: true,
-		entry,
-		lastModDate: sameHighByteDate
-	});
-	const [copied] = await readEntries(await zipWriter.close());
-	if (copied.lastModDate.getTime() != sameHighByteDate.getTime()) {
-		throw new Error("expected a date change keeping the DOS time high byte to be accepted");
+	const nextDayRawDate = entry.rawLastModDate + 0x10000;
+	for (const { options, property, expected } of [
+		{ options: { lastModDate: sameHighByteDate }, property: "lastModDate", expected: sameHighByteDate.getTime() },
+		{ options: { rawLastModDate: nextDayRawDate }, property: "rawLastModDate", expected: nextDayRawDate }
+	]) {
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), Object.assign({ passThrough: true, entry }, options));
+		const [copied] = await readEntries(await zipWriter.close());
+		if (Number(copied[property]) != expected) {
+			throw new Error("expected a date change keeping the DOS time high byte to be accepted");
+		}
+		const text = await copied.getData(new zip.TextWriter(), { password: PASSWORD });
+		if (text != TEXT_CONTENT) {
+			throw new Error("expected the copy to stay decryptable after that date change");
+		}
 	}
-	const text = await copied.getData(new zip.TextWriter(), { password: PASSWORD });
-	if (text != TEXT_CONTENT) {
-		throw new Error("expected the copy to stay decryptable after that date change");
+}
+
+// Without a data descriptor, that verification byte is derived from the CRC-32 instead of the date. The copy
+// keeps the state of the source, as an entry written with zipCrypto ignores the option too.
+async function keepsTheDataDescriptorStateOfAZipCryptoEntry() {
+	const withDescriptor = await buildSourceArchive();
+	const withoutDescriptor = new Uint8Array(await (await fetch(NO_DESCRIPTOR_URL)).arrayBuffer());
+	for (const source of [withDescriptor, withoutDescriptor]) {
+		const entry = (await readEntries(source)).find(candidate => candidate.zipCrypto);
+		const data = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), {
+			passThrough: true,
+			entry,
+			dataDescriptor: !entry.bitFlag.dataDescriptor
+		});
+		const [copied] = await readEntries(await zipWriter.close());
+		const text = await copied.getData(new zip.TextWriter(), { password: PASSWORD });
+		if (text != await entry.getData(new zip.TextWriter(), { password: PASSWORD })) {
+			throw new Error("expected the copy to stay decryptable when the dataDescriptor option differs from the source");
+		}
 	}
 }
 

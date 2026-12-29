@@ -3416,10 +3416,13 @@ export interface ZipWriterAddDataOptions
    * only. Re-keying an entry is what `passThrough` set to `"compressed"` is for, since the encryption stage runs there.
    *
    * A value which is not an object throws an {@link ERR_INVALID_ENTRY} error, and changing the
-   * {@link ZipWriterConstructorOptions#lastModDate} of an entry encrypted with ZipCrypto throws an
-   * {@link ERR_ZIP_CRYPTO_LAST_MOD_DATE} error when the encryption stage is passed through as well, i.e. when
-   * {@link ZipWriterConstructorOptions#passThrough} is `true` rather than `"compressed"`. Under `"compressed"` the
-   * entry is encrypted again, or not encrypted at all, so the date is free to change. See the remarks of that option.
+   * {@link ZipWriterConstructorOptions#lastModDate} or the {@link ZipWriterConstructorOptions#rawLastModDate} of an
+   * entry encrypted with ZipCrypto throws an {@link ERR_ZIP_CRYPTO_LAST_MOD_DATE} error when the encryption stage is
+   * passed through as well, i.e. when {@link ZipWriterConstructorOptions#passThrough} is `true` rather than
+   * `"compressed"`. Under `"compressed"` the entry is encrypted again, or not encrypted at all, so the date is free to
+   * change. See the remarks of that option. For the same reason, the {@link ZipWriterConstructorOptions#dataDescriptor}
+   * option is ignored when an entry encrypted with ZipCrypto is copied with `passThrough` set to `true`: the copy uses a
+   * data descriptor only if the source does.
    */
   entry?: Entry;
 }

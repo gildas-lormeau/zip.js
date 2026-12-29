@@ -285,10 +285,13 @@ password it was encrypted with, while a [ZipWriterConstructorOptions#password](Z
 only. Re-keying an entry is what `passThrough` set to `"compressed"` is for, since the encryption stage runs there.
 
 A value which is not an object throws an [ERR\_INVALID\_ENTRY](../variables/ERR_INVALID_ENTRY.md) error, and changing the
-[ZipWriterConstructorOptions#lastModDate](ZipWriterConstructorOptions.md#lastmoddate) of an entry encrypted with ZipCrypto throws an
-[ERR\_ZIP\_CRYPTO\_LAST\_MOD\_DATE](../variables/ERR_ZIP_CRYPTO_LAST_MOD_DATE.md) error when the encryption stage is passed through as well, i.e. when
-[ZipWriterConstructorOptions#passThrough](ZipWriterConstructorOptions.md#passthrough) is `true` rather than `"compressed"`. Under `"compressed"` the
-entry is encrypted again, or not encrypted at all, so the date is free to change. See the remarks of that option.
+[ZipWriterConstructorOptions#lastModDate](ZipWriterConstructorOptions.md#lastmoddate) or the [ZipWriterConstructorOptions#rawLastModDate](ZipWriterConstructorOptions.md#rawlastmoddate) of an
+entry encrypted with ZipCrypto throws an [ERR\_ZIP\_CRYPTO\_LAST\_MOD\_DATE](../variables/ERR_ZIP_CRYPTO_LAST_MOD_DATE.md) error when the encryption stage is
+passed through as well, i.e. when [ZipWriterConstructorOptions#passThrough](ZipWriterConstructorOptions.md#passthrough) is `true` rather than
+`"compressed"`. Under `"compressed"` the entry is encrypted again, or not encrypted at all, so the date is free to
+change. See the remarks of that option. For the same reason, the [ZipWriterConstructorOptions#dataDescriptor](ZipWriterConstructorOptions.md#datadescriptor)
+option is ignored when an entry encrypted with ZipCrypto is copied with `passThrough` set to `true`: the copy uses a
+data descriptor only if the source does.
 
 #### Inherited from
 
