@@ -14,6 +14,7 @@ const MANGLED_PROPERTY_NAMES = [
 	"codecVersionNeeded",
 	"commentLength",
 	"completeHeader",
+	"contentError",
 	"crc",
 	"crcKey0",
 	"crcKey2",

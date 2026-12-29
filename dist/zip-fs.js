@@ -10500,7 +10500,7 @@
 	const TREE_ID = Symbol();
 	const CHILD_NAMES = new WeakMap();
 	const ENTRY_NAME = Symbol();
-	const FALSE_ACCEPT_ERRORS = new Set([ERR_INVALID_CRC32, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_COMPRESSED_DATA]);
+	const FALSE_ACCEPT_ERRORS = new Set([ERR_INVALID_CRC32, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_COMPRESSED_DATA, ERR_INVALID_AUTHENTICATION_CODE]);
 	const DIRECTORY_METADATA_OPTIONS = [
 		"comment", "lastModDate", "rawLastModDate", "lastAccessDate", "creationDate",
 		"extraField", "localExtraField", "centralExtraField", "version", "versionMadeBy",
@@ -11653,7 +11653,7 @@
 			return entry.getData(writer || new BlobWriter(), options);
 		}
 		const tried = new Set();
-		let error;
+		let error, contentError;
 		while (true) {
 			for (const candidate of getPasswordCandidates(options, passwordState, passwords)) {
 				if (!tried.has(candidate.key)) {
@@ -11662,7 +11662,11 @@
 						return result.data;
 					}
 					error = result.error;
+					contentError = contentError || result.contentError;
 				}
+			}
+			if (contentError) {
+				throw contentError;
 			}
 			if (!requestPassword) {
 				break;
@@ -11685,6 +11689,9 @@
 				const result = await tryPasswordCandidate(getPasswordCandidate(answer));
 				if (result.done) {
 					return result.data;
+				}
+				if (result.contentError) {
+					throw result.contentError;
 				}
 				error = result.error;
 			} finally {
@@ -11718,10 +11725,13 @@
 				rememberPassword(passwordState, candidate);
 				return { done: true, data };
 			} catch (readError) {
-				if (isAbortError(readError, signal) || !isWrongPasswordError(readError, entry)) {
+				if (isInvalidPasswordError(readError)) {
+					return { done: false, error: readError };
+				}
+				if (isAbortError(readError, signal) || !isFalseAcceptError(readError)) {
 					throw readError;
 				}
-				return { done: false, error: readError };
+				return { done: false, error: readError, contentError: entry.zipCrypto ? UNDEFINED_VALUE : readError };
 			}
 		}
 	}
@@ -11730,8 +11740,8 @@
 		return isErrorObject(error) && error.message == ERR_INVALID_PASSWORD;
 	}
 
-	function isWrongPasswordError(error, entry) {
-		return isInvalidPasswordError(error) || (entry.zipCrypto && isErrorObject(error) && FALSE_ACCEPT_ERRORS.has(error.message));
+	function isFalseAcceptError(error) {
+		return isErrorObject(error) && FALSE_ACCEPT_ERRORS.has(error.message);
 	}
 
 	function isAbortError(error, signal) {
