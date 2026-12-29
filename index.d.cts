@@ -4807,8 +4807,10 @@ export class ZipDirectoryEntry extends ZipEntry {
  * tried. Any other failure, e.g. a failure of the reader or an {@link ERR_CODEC_OUT_OF_MEMORY} error, is
  * reported as-is. A corrupted entry read with the right password is reported as a wrong password too,
  * since nothing tells it from a wrong password passing the check. An entry encrypted with AES verifies
- * the password on two bytes, so a failure of the read that follows is reported as-is, e.g. as an
- * {@link ERR_INVALID_AUTHENTICATION_CODE} error.
+ * the password on two bytes, so one wrong password in 65,536 passes that check. When the read that follows
+ * fails, e.g. with an {@link ERR_INVALID_AUTHENTICATION_CODE} error, the next candidates are tried as well,
+ * but the failure is reported as-is if none of them decrypts the entry, without calling the
+ * {@link PasswordCandidatesOptions#requestPassword} function, since the entry is most likely corrupted.
  *
  * The options are set when importing the zip file, in the {@link ZipDirectoryEntryExportOptions#readerOptions}
  * option of an export, and when reading one entry with `{@link ZipFileEntry}#get*()`. They apply to the

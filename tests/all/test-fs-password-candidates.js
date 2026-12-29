@@ -15,7 +15,10 @@
 // raised by the last candidate as its cause. The ZipCrypto header is random, so the fixture is
 // regenerated until none of the wrong candidates tried on that entry passes its one-byte check by
 // chance (2 in 256 per run otherwise), which would turn the ERR_INVALID_PASSWORD the hook expects
-// into the error of the read that follows the false accept.
+// into the error of the read that follows the false accept. The same goes for the AES entries, whose
+// two-byte check accepts one wrong password in 65,536: finding such a password takes too long to be done
+// here, so the false accept case of AES reads two archives written once, one stored and one deflated,
+// along with the wrong password their entry accepts.
 
 import * as zip from "../zip-lib.js";
 
@@ -36,6 +39,12 @@ const STORED_ENTRY = { name: "zipcrypto-stored.txt", password: "gamma", zipCrypt
 const READER_ERROR_MESSAGE = "simulated reader failure";
 const READABLE_BODY_LENGTH = 1024;
 const FALSE_ACCEPT_ERRORS = [zip.ERR_INVALID_CRC32, zip.ERR_INVALID_COMPRESSED_DATA, zip.ERR_INVALID_UNCOMPRESSED_SIZE];
+const AES_FALSE_ACCEPT_ERRORS = [zip.ERR_INVALID_AUTHENTICATION_CODE, zip.ERR_INVALID_COMPRESSED_DATA, zip.ERR_INVALID_UNCOMPRESSED_SIZE];
+const AES_FALSE_ACCEPT_SOURCES = [
+	{ falseAccept: "wrong242", data: "UEsDBDMACQBjAAAAIVAAAAAAAAAAAAAAAAAHAAsAYWVzLnR4dAGZBwACAEFFAQAAF6C7ktE7mXgFvtr64xQqqDIf25Uv7CFFWKNlXqcB9tMAh/bIDz7u6cRxXxztxchlDuVPA3zPH0HcqvQScOQ/c8Al3+xse0hO/hHo6p5QSwcIAAAAAE0AAAA5AAAAUEsBAgADMwAJAGMAAAAhUAAAAABNAAAAOQAAAAcACwAAAAAAAAAAAKSBAAAAAGFlcy50eHQBmQcAAgBBRQEAAFBLBQYAAAAAAQABAEAAAACNAAAAAAA=" },
+	{ falseAccept: "wrong260", data: "UEsDBDMACQBjAAAAIVAAAAAAAAAAAAAAAAAHAAsAYWVzLnR4dAGZBwACAEFFAQgAxyna6FbUSBCyOs1bDDyz+MHx8DS6eS7blQ+0OsldBuz/2aMWlkYx3O+8S20sDLl2ffkG38pFKnCEo2hW5rOchvqw8VKh1VyXjvYhUEsHCAAAAABLAAAAOQAAAFBLAQIAAzMACQBjAAAAIVAAAAAASwAAADkAAAAHAAsAAAAAAAAAAACkgQAAAABhZXMudHh0AZkHAAIAQUUBCABQSwUGAAAAAAEAAQBAAAAAiwAAAAAA" }
+];
+const AES_FALSE_ACCEPT_TEXT = "Lorem ipsum dolor sit amet, consectetuer adipiscing elit.";
 const EXPORT_PASSWORD = "export";
 const MAX_FALSE_ACCEPT_ATTEMPTS = 8192;
 const MAX_FIXTURE_ATTEMPTS = 64;
@@ -59,6 +68,9 @@ async function test() {
 	await testRequestPasswordOnExport(source);
 	await testSharedPasswordAskedOnce(sharedSource);
 	await testFalseAcceptedZipCryptoPassword(source);
+	for (const { falseAccept, data } of AES_FALSE_ACCEPT_SOURCES) {
+		await testFalseAcceptedAESPassword("data:application/zip;base64," + data, falseAccept);
+	}
 	await testCorruptedEntryKeepsItsError(source);
 	await testReaderFailureKeepsItsError();
 	await testInvalidOptions(source);
@@ -217,6 +229,39 @@ async function testFalseAcceptedZipCryptoPassword(source) {
 	}
 }
 
+async function testFalseAcceptedAESPassword(dataURI, falseAccept) {
+	const getEntry = async () => {
+		const fs = new zip.ZipFS();
+		await fs.importData64URI(dataURI);
+		return fs.find("aes.txt");
+	};
+	if (!await (await getEntry()).checkPassword(falseAccept)) {
+		throw new Error("the wrong password of the AES fixture is not accepted by the check of the library");
+	}
+	for (const passwords of [[falseAccept, "alpha"], [falseAccept, "wrong", "alpha"]]) {
+		const text = await (await getEntry()).getText(undefined, { passwords });
+		if (text != AES_FALSE_ACCEPT_TEXT) {
+			throw new Error("unexpected content after an AES false accept");
+		}
+	}
+	let prompted;
+	for (const passwords of [[falseAccept], [falseAccept, "wrong"]]) {
+		const entry = await getEntry();
+		try {
+			await withTimeout(entry.getText(undefined, { passwords, requestPassword: () => prompted = true }), "AES false accept alone");
+		} catch (error) {
+			if (AES_FALSE_ACCEPT_ERRORS.includes(error.message)) {
+				continue;
+			}
+			throw error;
+		}
+		throw new Error("an AES entry was read with a wrong password");
+	}
+	if (prompted) {
+		throw new Error("requestPassword called after a failure of the content of an AES entry");
+	}
+}
+
 async function testCorruptedEntryKeepsItsError(source) {
 	const array = new Uint8Array(await source.arrayBuffer());
 	const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(array));
@@ -345,11 +390,26 @@ async function createSourceWithoutFalseAccept(entries, filename, candidates) {
 	for (let attempt = 0; attempt < MAX_FIXTURE_ATTEMPTS; attempt++) {
 		const source = await createSource(entries);
 		const { header, verificationByte } = await readZipCryptoHeader(source, filename);
-		if (candidates.every(candidate => getZipCryptoCheckByte(header, candidate) != verificationByte)) {
+		if (candidates.every(candidate => getZipCryptoCheckByte(header, candidate) != verificationByte) &&
+			!await hasAESFalseAccept(source, entries, candidates)) {
 			return source;
 		}
 	}
 	throw new Error("no fixture without a false accept of a wrong candidate in " + MAX_FIXTURE_ATTEMPTS + " attempts");
+}
+
+async function hasAESFalseAccept(source, entries, candidates) {
+	const fs = await importSource(source, {});
+	for (const { name, password, zipCrypto } of entries) {
+		if (password && !zipCrypto) {
+			for (const candidate of candidates) {
+				if (candidate != password && await fs.find(name).checkPassword(candidate)) {
+					return true;
+				}
+			}
+		}
+	}
+	return false;
 }
 
 async function createSource(entries) {

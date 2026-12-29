@@ -30,8 +30,10 @@ or [ERR\_INVALID\_UNCOMPRESSED\_SIZE](../variables/ERR_INVALID_UNCOMPRESSED_SIZE
 tried. Any other failure, e.g. a failure of the reader or an [ERR\_CODEC\_OUT\_OF\_MEMORY](../variables/ERR_CODEC_OUT_OF_MEMORY.md) error, is
 reported as-is. A corrupted entry read with the right password is reported as a wrong password too,
 since nothing tells it from a wrong password passing the check. An entry encrypted with AES verifies
-the password on two bytes, so a failure of the read that follows is reported as-is, e.g. as an
-[ERR\_INVALID\_AUTHENTICATION\_CODE](../variables/ERR_INVALID_AUTHENTICATION_CODE.md) error.
+the password on two bytes, so one wrong password in 65,536 passes that check. When the read that follows
+fails, e.g. with an [ERR\_INVALID\_AUTHENTICATION\_CODE](../variables/ERR_INVALID_AUTHENTICATION_CODE.md) error, the next candidates are tried as well,
+but the failure is reported as-is if none of them decrypts the entry, without calling the
+[PasswordCandidatesOptions#requestPassword](#requestpassword) function, since the entry is most likely corrupted.
 
 The options are set when importing the zip file, in the [ZipDirectoryEntryExportOptions#readerOptions](ZipDirectoryEntryExportOptions.md#readeroptions)
 option of an export, and when reading one entry with `{@link ZipFileEntry}#get*()`. They apply to the
