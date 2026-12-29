@@ -7147,9 +7147,7 @@ async function addFileEntry(zipWriter, name, reader, options) {
 			if (passThroughOptions.dataDescriptor !== UNDEFINED_VALUE) {
 				options[OPTION_DATA_DESCRIPTOR] = passThroughOptions.dataDescriptor;
 			}
-			if (options[OPTION_DATA_DESCRIPTOR] !== false) {
-				checkZipCryptoDate(zipWriter, entry, options);
-			}
+			checkZipCryptoDate(zipWriter, entry, options);
 		}
 	}
 	if (getOptionValue(zipWriter, options, PROPERTY_NAME_DIRECTORY) && !name.endsWith(DIRECTORY_SIGNATURE)) {
@@ -7342,16 +7340,15 @@ function getSourceEntryOptions(entry, passThrough, lastModDateOverride) {
 		}
 		if (lastModDateOverride === UNDEFINED_VALUE) {
 			passThroughOptions.rawLastModDate = rawLastModDate;
-		} else if (passThrough !== PASS_THROUGH_COMPRESSED && zipCrypto && (!bitFlag || bitFlag.dataDescriptor) &&
-			lastModDateOverride instanceof Date &&
-			getDosTimeHighByte(lastModDateOverride) != ((rawLastModDate >>> 8) & MAX_8_BITS)) {
-			throw new Error(ERR_ZIP_CRYPTO_LAST_MOD_DATE);
 		}
 	}
 	return { entryOptions, passThroughOptions };
 }
 
 function checkZipCryptoDate(zipWriter, { rawLastModDate }, options) {
+	if (options[OPTION_DATA_DESCRIPTOR] === false) {
+		return;
+	}
 	const newRawLastModDate = getOptionValue(zipWriter, options, PROPERTY_NAME_RAW_LAST_MODIFICATION_DATE);
 	const timeHighByte = newRawLastModDate === UNDEFINED_VALUE ?
 		getDosTimeHighByte(getDateOptionValue(zipWriter, options, PROPERTY_NAME_LAST_MODIFICATION_DATE, new Date())) :

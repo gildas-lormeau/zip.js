@@ -41,36 +41,52 @@ async function checkNoDescriptorCopy() {
 }
 
 async function checkLastModDateOverride() {
-	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
-	await zipWriter.add("lorem.txt", new zip.TextReader(TEXT_CONTENT_PREFIX),
-		{ password: PASSWORD, zipCrypto: true, lastModDate: new Date(2020, 0, 1, 13, 47, 20) });
-	const data = await zipWriter.close();
+	const data = await createArchive(new Date(2020, 0, 1, 13, 47, 20));
 	await checkContent(await copyPassThrough(data));
-	const sameTimeOfDay = await copyPassThrough(data, new Date(2024, 5, 5, 13, 47, 20));
+	const sameTimeOfDay = await copyPassThrough(data, { lastModDate: new Date(2024, 5, 5, 13, 47, 20) });
 	await checkContent(sameTimeOfDay);
 	const [copiedEntry] = await readEntries(sameTimeOfDay);
 	if (copiedEntry.lastModDate.getFullYear() != 2024) {
 		throw new Error("a date change keeping the time of day must be written");
 	}
+	const { rawLastModDate } = copiedEntry;
+	const changedTime = rawLastModDate ^ 0x800;
+	// `null` stands for the current time, hence the entry dated 12 hours away from it
+	const farFromNow = await createArchive(new Date(Date.now() - 12 * 60 * 60 * 1000));
+	for (const [label, source, options] of [
+		["lastModDate", data, { lastModDate: new Date(2024, 5, 5, 4, 12, 8) }],
+		["lastModDate set to null", farFromNow, { lastModDate: null }],
+		["lastModDate and rawLastModDate", data, { lastModDate: new Date(2024, 5, 5, 13, 47, 20), rawLastModDate: changedTime }]
+	]) {
+		await checkDateRejected(label + " of the entry", () => copyPassThrough(source, options));
+		await checkDateRejected(label + " of the export", () => copyPassThrough(source, {}, options));
+	}
+}
+
+async function createArchive(lastModDate) {
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await zipWriter.add("lorem.txt", new zip.TextReader(TEXT_CONTENT_PREFIX), { password: PASSWORD, zipCrypto: true, lastModDate });
+	return zipWriter.close();
+}
+
+async function checkDateRejected(label, copy) {
 	try {
-		await copyPassThrough(data, new Date(2024, 5, 5, 4, 12, 8));
+		await copy();
 	} catch (error) {
 		if (error.message == zip.ERR_ZIP_CRYPTO_LAST_MOD_DATE) {
 			return;
 		}
 		throw error;
 	}
-	throw new Error("changing the time of a zipCrypto entry copied with passThrough must throw");
+	throw new Error("changing the time of a zipCrypto entry copied with passThrough must throw: " + label);
 }
 
-async function copyPassThrough(data, lastModDate) {
+async function copyPassThrough(data, entryOptions = {}, exportOptions = {}) {
 	const zipFs = new zip.ZipFS();
 	await zipFs.importUint8Array(data);
-	if (lastModDate) {
-		const [entry] = zipFs.root.children;
-		entry.setOptions({ lastModDate });
-	}
-	return zipFs.exportUint8Array({ readerOptions: { passThrough: true } });
+	const [entry] = zipFs.root.children;
+	entry.setOptions(entryOptions);
+	return zipFs.exportUint8Array(Object.assign({ readerOptions: { passThrough: true } }, exportOptions));
 }
 
 async function readEntries(data) {
