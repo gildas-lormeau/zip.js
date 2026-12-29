@@ -7116,11 +7116,15 @@
 		options = Object.assign({}, options);
 		const entry = options[OPTION_ENTRY];
 		if (entry !== UNDEFINED_VALUE) {
-			const { entryOptions, passThroughOptions } = getSourceEntryOptions(entry,
-				checkPassThroughOption(getOptionValue(zipWriter, options, OPTION_PASS_THROUGH)),
-				getOptionValue(zipWriter, options, PROPERTY_NAME_LAST_MODIFICATION_DATE));
+			const passThrough = checkPassThroughOption(getOptionValue(zipWriter, options, OPTION_PASS_THROUGH));
+			const { entryOptions, passThroughOptions } = getSourceEntryOptions(entry, passThrough,
+				getOptionValue(zipWriter, options, PROPERTY_NAME_LAST_MODIFICATION_DATE),
+				options[PROPERTY_NAME_RAW_LAST_MODIFICATION_DATE]);
 			delete options[OPTION_ENTRY];
 			options = Object.assign(entryOptions, passThroughOptions, options);
+			if (passThrough === true && entry.zipCrypto && entry.bitFlag) {
+				options[OPTION_DATA_DESCRIPTOR] = entry.bitFlag.dataDescriptor;
+			}
 		}
 		if (getOptionValue(zipWriter, options, PROPERTY_NAME_DIRECTORY) && !name.endsWith(DIRECTORY_SIGNATURE)) {
 			name += DIRECTORY_SIGNATURE;
@@ -7239,7 +7243,7 @@
 		return new Entry(fileEntry);
 	}
 
-	function getSourceEntryOptions(entry, passThrough, lastModDateOverride) {
+	function getSourceEntryOptions(entry, passThrough, lastModDateOverride, rawLastModDateOverride) {
 		if (entry === null || typeof entry != OBJECT_TYPE || Array.isArray(entry)) {
 			throw new Error(ERR_INVALID_ENTRY);
 		}
@@ -7312,10 +7316,13 @@
 			}
 			if (lastModDateOverride === UNDEFINED_VALUE) {
 				passThroughOptions.rawLastModDate = rawLastModDate;
-			} else if (passThrough !== PASS_THROUGH_COMPRESSED && zipCrypto && (!bitFlag || bitFlag.dataDescriptor) &&
-				lastModDateOverride instanceof Date &&
-				getDosTimeHighByte(lastModDateOverride) != ((rawLastModDate >>> 8) & MAX_8_BITS)) {
-				throw new Error(ERR_ZIP_CRYPTO_LAST_MOD_DATE);
+			}
+			if (passThrough !== PASS_THROUGH_COMPRESSED && zipCrypto && (!bitFlag || bitFlag.dataDescriptor)) {
+				const timeHighByte = (rawLastModDate >>> 8) & MAX_8_BITS;
+				if ((lastModDateOverride instanceof Date && getDosTimeHighByte(lastModDateOverride) != timeHighByte) ||
+					(rawLastModDateOverride !== UNDEFINED_VALUE && ((rawLastModDateOverride >>> 8) & MAX_8_BITS) != timeHighByte)) {
+					throw new Error(ERR_ZIP_CRYPTO_LAST_MOD_DATE);
+				}
 			}
 		}
 		return { entryOptions, passThroughOptions };
