@@ -117,6 +117,7 @@ export default ([
 	{ title: "Data descriptor", script: "./test-data-descriptor.js" },
 	{ title: "Data URI", script: "./test-data-uri.js" },
 	{ title: "Data URI (small chunks)", script: "./test-data-uri-chunks.js" },
+	{ title: "Data URI (whitespace in base64)", script: "./test-data-uri-whitespace.js" },
 	{ title: "Deflate64", script: "./test-deflate64.js" },
 	{ title: "Deflate64 (length code 285)", script: "./test-deflate64-length-code-285.js" },
 	{ title: "Deflate64 (output buffer boundary)", script: "./test-deflate64-buffer-boundary.js" },
