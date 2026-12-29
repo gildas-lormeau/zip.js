@@ -275,9 +275,10 @@ A value which is not an object throws an [ERR\_INVALID\_ENTRY](../variables/ERR_
 [ZipWriterConstructorOptions#lastModDate](ZipWriterConstructorOptions.md#lastmoddate) or the [ZipWriterConstructorOptions#rawLastModDate](ZipWriterConstructorOptions.md#rawlastmoddate) of an
 entry encrypted with ZipCrypto throws an [ERR\_ZIP\_CRYPTO\_LAST\_MOD\_DATE](../variables/ERR_ZIP_CRYPTO_LAST_MOD_DATE.md) error when the encryption stage is
 passed through as well, i.e. when [ZipWriterConstructorOptions#passThrough](ZipWriterConstructorOptions.md#passthrough) is `true` rather than
-`"compressed"`. The [ZipWriterConstructorOptions#dataDescriptor](ZipWriterConstructorOptions.md#datadescriptor) option is then ignored, and the copy uses a
-data descriptor only if the source does. Under `"compressed"` the entry is encrypted again, or not encrypted at
-all, so both are free to change. See the remarks of that option.
+`"compressed"`. Under `"compressed"` the entry is encrypted again, or not encrypted at all, so the date is free to
+change. See the remarks of that option. For the same reason, the [ZipWriterConstructorOptions#dataDescriptor](ZipWriterConstructorOptions.md#datadescriptor)
+option is ignored when an entry encrypted with ZipCrypto is copied with `passThrough` set to `true`: the copy uses a
+data descriptor only if the source does.
 
 ***
 

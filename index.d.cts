@@ -3419,9 +3419,10 @@ export interface ZipWriterAddDataOptions
    * {@link ZipWriterConstructorOptions#lastModDate} or the {@link ZipWriterConstructorOptions#rawLastModDate} of an
    * entry encrypted with ZipCrypto throws an {@link ERR_ZIP_CRYPTO_LAST_MOD_DATE} error when the encryption stage is
    * passed through as well, i.e. when {@link ZipWriterConstructorOptions#passThrough} is `true` rather than
-   * `"compressed"`. The {@link ZipWriterConstructorOptions#dataDescriptor} option is then ignored, and the copy uses a
-   * data descriptor only if the source does. Under `"compressed"` the entry is encrypted again, or not encrypted at
-   * all, so both are free to change. See the remarks of that option.
+   * `"compressed"`. Under `"compressed"` the entry is encrypted again, or not encrypted at all, so the date is free to
+   * change. See the remarks of that option. For the same reason, the {@link ZipWriterConstructorOptions#dataDescriptor}
+   * option is ignored when an entry encrypted with ZipCrypto is copied with `passThrough` set to `true`: the copy uses a
+   * data descriptor only if the source does.
    */
   entry?: Entry;
 }

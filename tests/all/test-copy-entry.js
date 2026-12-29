@@ -189,20 +189,30 @@ async function rejectsAZipCryptoDateChange() {
 			rawLastModDate: entry.rawLastModDate ^ 0x800
 		});
 	}, zip.ERR_ZIP_CRYPTO_LAST_MOD_DATE, "changing the raw date of a ZipCrypto entry");
+	await assertThrows(() => {
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter(), { rawLastModDate: entry.rawLastModDate ^ 0x800 });
+		return zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), {
+			passThrough: true,
+			entry,
+			lastModDate: entry.lastModDate
+		});
+	}, zip.ERR_ZIP_CRYPTO_LAST_MOD_DATE, "writing a ZipCrypto entry with the raw date of the writer");
 	const sameHighByteDate = new Date(SOURCE_DATE.getTime() + 60000);
-	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
-	await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), {
-		passThrough: true,
-		entry,
-		lastModDate: sameHighByteDate
-	});
-	const [copied] = await readEntries(await zipWriter.close());
-	if (copied.lastModDate.getTime() != sameHighByteDate.getTime()) {
-		throw new Error("expected a date change keeping the DOS time high byte to be accepted");
-	}
-	const text = await copied.getData(new zip.TextWriter(), { password: PASSWORD });
-	if (text != TEXT_CONTENT) {
-		throw new Error("expected the copy to stay decryptable after that date change");
+	const nextDayRawDate = entry.rawLastModDate + 0x10000;
+	for (const { options, property, expected } of [
+		{ options: { lastModDate: sameHighByteDate }, property: "lastModDate", expected: sameHighByteDate.getTime() },
+		{ options: { rawLastModDate: nextDayRawDate }, property: "rawLastModDate", expected: nextDayRawDate }
+	]) {
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), Object.assign({ passThrough: true, entry }, options));
+		const [copied] = await readEntries(await zipWriter.close());
+		if (Number(copied[property]) != expected) {
+			throw new Error("expected a date change keeping the DOS time high byte to be accepted");
+		}
+		const text = await copied.getData(new zip.TextWriter(), { password: PASSWORD });
+		if (text != TEXT_CONTENT) {
+			throw new Error("expected the copy to stay decryptable after that date change");
+		}
 	}
 }
 
