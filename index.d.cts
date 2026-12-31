@@ -2237,6 +2237,8 @@ export interface EntryExtraFieldZip64 extends EntryExtraField {
 }
 /**
  * Represents the NTFS extra field record of an entry (0x000a), storing the dates as Windows `FILETIME` values.
+ * A date left unset by the tool that created the archive (`0` in 7-Zip, `2^63` in Java) is `undefined`, its raw
+ * value is kept.
  */
 export interface EntryExtraFieldNTFS extends EntryExtraField {
   /**

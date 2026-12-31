@@ -7,6 +7,8 @@
 # Interface: EntryExtraFieldNTFS
 
 Represents the NTFS extra field record of an entry (0x000a), storing the dates as Windows `FILETIME` values.
+A date left unset by the tool that created the archive (`0` in 7-Zip, `2^63` in Java) is `undefined`, its raw
+value is kept.
 
 ## Extends
 
