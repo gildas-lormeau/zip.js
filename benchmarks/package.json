@@ -16,5 +16,8 @@
     "archiver": "^8.0.0",
     "fflate": "^0.8.4",
     "jszip": "^3.10.1"
+  },
+  "overrides": {
+    "readdir-glob": "^4.0.1"
   }
 }
