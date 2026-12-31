@@ -8402,6 +8402,7 @@ function getHeaderInfo(options) {
 		setUint16(getDataView(rawExtraFieldAES), EXTRAFIELD_OFFSET_AES_COMPRESSION_METHOD, compressionMethod);
 		headerCompressionMethod = COMPRESSION_METHOD_AES;
 	}
+	const levelDeclared = passThroughCompression ? compressionMethod != COMPRESSION_METHOD_STORE : headerCompressionMethod == COMPRESSION_METHOD_DEFLATE;
 	const localExtraFieldZip64Length = writeLocalExtraFieldZip64 ? getLength(rawLocalExtraFieldZip64) : 0;
 	const extraFieldLength = localExtraFieldZip64Length + getLength(rawExtraFieldAES, rawExtraFieldExtendedTimestamp, rawExtraFieldNTFS, rawExtraFieldUnix, rawExtraField, rawLocalExtraField);
 	const maximumUsdzExtraFieldLength = options[OPTION_USDZ] ? EXTRAFIELD_USDZ_MAX_LENGTH : 0;
@@ -8427,7 +8428,7 @@ function getHeaderInfo(options) {
 		rawLastModDate
 	} = getHeaderArrayData({
 		version,
-		bitFlag: getBitFlag(level, useUnicodeFileNames, dataDescriptor, encrypted, headerCompressionMethod),
+		bitFlag: getBitFlag(level, useUnicodeFileNames, dataDescriptor, encrypted, levelDeclared),
 		compressionMethod: headerCompressionMethod,
 		uncompressedSize,
 		compressedSize,
@@ -9281,7 +9282,7 @@ function isPrintableASCIIText(rawText) {
 		characterCode >= MIN_PRINTABLE_ASCII_CHARACTER_CODE && characterCode <= MAX_PRINTABLE_ASCII_CHARACTER_CODE);
 }
 
-function getBitFlag(level, useUnicodeFileNames, dataDescriptor, encrypted, compressionMethod) {
+function getBitFlag(level, useUnicodeFileNames, dataDescriptor, encrypted, levelDeclared) {
 	let bitFlag = 0;
 	if (useUnicodeFileNames) {
 		bitFlag = bitFlag | BITFLAG_LANG_ENCODING_FLAG;
@@ -9289,7 +9290,7 @@ function getBitFlag(level, useUnicodeFileNames, dataDescriptor, encrypted, compr
 	if (dataDescriptor) {
 		bitFlag = bitFlag | BITFLAG_DATA_DESCRIPTOR;
 	}
-	if (compressionMethod == COMPRESSION_METHOD_DEFLATE || compressionMethod == COMPRESSION_METHOD_DEFLATE_64) {
+	if (levelDeclared) {
 		if (level >= 0 && level <= 3) {
 			bitFlag = bitFlag | BITFLAG_LEVEL_SUPER_FAST_MASK;
 		}

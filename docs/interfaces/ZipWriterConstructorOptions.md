@@ -438,7 +438,10 @@ error is thrown, unless the entry is written as AES in AE-2 format, which stores
 
 The level is read from the options of the entry only. A level set on the options of the writer applies to
 the entries the writer compresses itself and is not inherited here, since it would describe data the writer
-never produced. A stored entry carries no level bits either way, they describe a deflate stream.
+never produced. A stored entry carries no level bits either way, they describe compressed data.
+
+Some methods need these bits to decompress the data, e.g. Implode and LZMA. They are copied from the source
+entry when the [ZipWriterAddDataOptions#entry](ZipWriterAddDataOptions.md#entry) option is set, unless the level is set as well.
 
 The entries with no content, e.g. the directories, ignore this option entirely. Setting the [ZipWriterConstructorOptions#password](#password) or the
 [ZipWriterConstructorOptions#rawPassword](#rawpassword) option throws an

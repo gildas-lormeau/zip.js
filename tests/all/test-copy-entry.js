@@ -14,6 +14,8 @@ const NEW_PASSWORD = "new-password";
 const USER_EXTRA_FIELD_TYPE = 0xcafe;
 const USER_EXTRA_FIELD_DATA = new Uint8Array([1, 2, 3, 4]);
 const SOURCE_DATE = new Date("2001-02-03T04:05:06Z");
+const LZMA_FILENAMES = ["lorem-lzma.zip", "lorem-lzma-eos.zip", "lorem-lzma-aes.zip"];
+const BITFLAG_LEVEL = 0b110;
 const NO_DESCRIPTOR_URL = new URL("./../data/lorem-7z-zipcrypto.zip", import.meta.url).href;
 
 export { test };
@@ -28,6 +30,7 @@ async function test() {
 		await keepsTheMetadataWithoutPassThrough();
 		await rejectsAZipCryptoDateChange();
 		await keepsTheDataDescriptorStateOfAZipCryptoEntry();
+		await keepsTheLevelBitsOfTheOtherCompressionMethods();
 		await allowsAZipCryptoDateChangeWhenOnlyTheCompressionStagePasses();
 		await rejectsAnAE2SourceWhichWouldStoreNoChecksum();
 		await rejectsValuesWhichAreNotEntries();
@@ -234,6 +237,21 @@ async function keepsTheDataDescriptorStateOfAZipCryptoEntry() {
 		const text = await copied.getData(new zip.TextWriter(), { password: PASSWORD });
 		if (text != await entry.getData(new zip.TextWriter(), { password: PASSWORD })) {
 			throw new Error("expected the copy to stay decryptable when the dataDescriptor option differs from the source");
+		}
+	}
+}
+
+// The level bits are a hint for deflate, but LZMA stores the presence of the end marker in them.
+async function keepsTheLevelBitsOfTheOtherCompressionMethods() {
+	for (const filename of LZMA_FILENAMES) {
+		const url = new URL("./../data/" + filename, import.meta.url).href;
+		const [entry] = await readEntries(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+		const data = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), { passThrough: true, entry });
+		const [copied] = await readEntries(await zipWriter.close());
+		if ((copied.rawBitFlag & BITFLAG_LEVEL) != (entry.rawBitFlag & BITFLAG_LEVEL)) {
+			throw new Error("expected the copy of " + filename + " to keep the level bits of the source");
 		}
 	}
 }

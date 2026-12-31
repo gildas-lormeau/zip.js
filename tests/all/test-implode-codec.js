@@ -41,6 +41,25 @@ async function checkFixture(name, expectedText) {
 	if (text != expectedText) {
 		throw new Error(name + " did not decompress to the expected content");
 	}
+	await checkCopies(name, entry, expectedText);
+}
+
+// the dictionary size and the number of trees are stored in the bit flag, the data cannot be decompressed without them
+async function checkCopies(name, entry, expectedText) {
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	const data = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
+	await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), { entry, passThrough: true });
+	const zipFs = new zip.fs.FS();
+	const url = new URL(`../data/${name}`, import.meta.url).href;
+	await zipFs.importHttpContent(url, { preventHeadRequest: true, passThrough: true });
+	for (const copy of [await zipWriter.close(), await zipFs.exportUint8Array({ readerOptions: { passThrough: true } })]) {
+		const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(copy), { checkCrc32: true });
+		const [copiedEntry] = await zipReader.getEntries();
+		if (await copiedEntry.getData(new zip.TextWriter()) != expectedText) {
+			throw new Error("the copy of " + name + " did not decompress to the expected content");
+		}
+		await zipReader.close();
+	}
 }
 
 async function checkWriteRejected() {
