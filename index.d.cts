@@ -3724,7 +3724,9 @@ export interface ZipWriterConstructorOptions extends WorkerConfiguration {
    *
    * @defaultValue the minimum version required by the features of the entry: 10 for entries stored without
    * compression or encryption, 20 for deflated, folder or ZipCrypto-encrypted entries, raised to 45 for Zip64
-   * entries and 51 for AES-encrypted entries.
+   * entries and 51 for AES-encrypted entries. When an entry is copied with the
+   * {@link ZipWriterConstructorOptions#passThrough} option, the default value is the version of the source entry,
+   * unless its encryption is removed or replaced.
    */
   version?: number;
   /**

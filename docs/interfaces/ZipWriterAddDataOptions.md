@@ -1045,11 +1045,11 @@ The "Version" field, i.e. the minimum version needed to extract the entry.
 
 #### Default Value
 
-```ts
 the minimum version required by the features of the entry: 10 for entries stored without
 compression or encryption, 20 for deflated, folder or ZipCrypto-encrypted entries, raised to 45 for Zip64
-entries and 51 for AES-encrypted entries.
-```
+entries and 51 for AES-encrypted entries. When an entry is copied with the
+[ZipWriterConstructorOptions#passThrough](ZipWriterConstructorOptions.md#passthrough) option, the default value is the version of the source entry,
+unless its encryption is removed or replaced.
 
 #### Inherited from
 

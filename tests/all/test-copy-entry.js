@@ -31,6 +31,7 @@ async function test() {
 		await rejectsAZipCryptoDateChange();
 		await keepsTheDataDescriptorStateOfAZipCryptoEntry();
 		await keepsTheLevelBitsOfTheOtherCompressionMethods();
+		await keepsTheVersionNeededToExtract();
 		await allowsAZipCryptoDateChangeWhenOnlyTheCompressionStagePasses();
 		await rejectsAnAE2SourceWhichWouldStoreNoChecksum();
 		await rejectsValuesWhichAreNotEntries();
@@ -254,6 +255,42 @@ async function keepsTheLevelBitsOfTheOtherCompressionMethods() {
 			throw new Error("expected the copy of " + filename + " to keep the level bits of the source");
 		}
 	}
+}
+
+// Writing the version of a deflate entry over LZMA data would tell an old tool that it can extract the entry. The
+// version of an AES entry copied under "compressed" is not kept, because it describes the encryption it loses.
+async function keepsTheVersionNeededToExtract() {
+	for (const filename of LZMA_FILENAMES) {
+		const url = new URL("./../data/" + filename, import.meta.url).href;
+		const source = new Uint8Array(await (await fetch(url)).arrayBuffer());
+		const [entry] = await readEntries(source);
+		const data = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough: true });
+		const zipFs = new zip.fs.FS();
+		await zipFs.importUint8Array(source, { passThrough: true });
+		const copies = [
+			[await copyEntry(entry, data, { passThrough: true }), entry.version],
+			[await copyEntry(entry, data, { passThrough: true, version: 64 }), 64],
+			[await zipFs.exportUint8Array({ readerOptions: { passThrough: true } }), entry.version]
+		];
+		for (const [copy, expectedVersion] of copies) {
+			const [copied] = await readEntries(copy);
+			if (copied.version != expectedVersion) {
+				throw new Error("expected version " + expectedVersion + " in the copy of " + filename + ", got " + copied.version);
+			}
+		}
+	}
+	const entry = (await readEntries(await buildSourceArchive())).find(candidate => candidate.extraFieldAES);
+	const data = await entry.getData(new zip.Uint8ArrayWriter(), { password: PASSWORD, passThrough: "compressed" });
+	const [decrypted] = await readEntries(await copyEntry(entry, data, { passThrough: "compressed", crc32: 0 }));
+	if (decrypted.encrypted || decrypted.version >= entry.version) {
+		throw new Error("expected the version of the AES encryption to be dropped with it, got " + decrypted.version);
+	}
+}
+
+async function copyEntry(entry, data, options) {
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), Object.assign({ entry }, options));
+	return zipWriter.close();
 }
 
 // The refusal above exists because ZipCrypto derives its password verification byte from the date, and

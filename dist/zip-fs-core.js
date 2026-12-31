@@ -7283,6 +7283,7 @@
 			internalFileAttributes,
 			extraField,
 			bitFlag,
+			version,
 			directory,
 			uid,
 			gid
@@ -7313,6 +7314,9 @@
 		}
 		const passThroughOptions = {};
 		if (passThrough && !directory) {
+			if (passThrough !== PASS_THROUGH_COMPRESSED || !encrypted) {
+				entryOptions[PROPERTY_NAME_VERSION] = version;
+			}
 			Object.assign(passThroughOptions, {
 				uncompressedSize,
 				crc32,

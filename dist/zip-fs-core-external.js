@@ -7318,6 +7318,7 @@ function getSourceEntryOptions(entry, passThrough, lastModDateOverride) {
 		internalFileAttributes,
 		extraField,
 		bitFlag,
+		version,
 		directory,
 		uid,
 		gid
@@ -7348,6 +7349,9 @@ function getSourceEntryOptions(entry, passThrough, lastModDateOverride) {
 	}
 	const passThroughOptions = {};
 	if (passThrough && !directory) {
+		if (passThrough !== PASS_THROUGH_COMPRESSED || !encrypted) {
+			entryOptions[PROPERTY_NAME_VERSION] = version;
+		}
 		Object.assign(passThroughOptions, {
 			uncompressedSize,
 			crc32,
