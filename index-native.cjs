@@ -6733,6 +6733,7 @@ const ERR_INVALID_EXTRAFIELD_DATA_TYPE = "Invalid extra field data (must be a Ui
 const ERR_INVALID_EXTRAFIELD_DATA = "Extra field data exceeds 64KB";
 const MIN_UNIX_TIME = -2147483648;
 const MAX_UNIX_TIME = 2147483647;
+const UNSET_NTFS_TIME = BigInt(0);
 const MIN_NTFS_TIME = BigInt(1);
 const MAX_NTFS_TIME = BigInt("0x7fffffffffffffff");
 const ERR_UNSUPPORTED_FORMAT = "Zip64 is not supported (set the 'zip64' option to 'true')";
@@ -8287,16 +8288,15 @@ function getHeaderInfo(options) {
 			ntfsTimestamp;
 		if (writeExtraFieldNTFS) {
 			try {
-				const lastModTimeNTFS = getTimeNTFS(lastModDate);
 				const extraFieldNTFS = createRecordWriter(36);
 				extraFieldNTFS.writeUint16(EXTRAFIELD_TYPE_NTFS);
 				extraFieldNTFS.writeUint16(32);
 				extraFieldNTFS.skip(4);
 				extraFieldNTFS.writeUint16(EXTRAFIELD_TYPE_NTFS_TAG1);
 				extraFieldNTFS.writeUint16(24);
-				extraFieldNTFS.writeUint64(lastModTimeNTFS);
-				extraFieldNTFS.writeUint64(lastAccessDate ? getTimeNTFS(lastAccessDate) : lastModTimeNTFS);
-				extraFieldNTFS.writeUint64(creationDate ? getTimeNTFS(creationDate) : lastModTimeNTFS);
+				extraFieldNTFS.writeUint64(getTimeNTFS(lastModDate));
+				extraFieldNTFS.writeUint64(getTimeNTFS(lastAccessDate));
+				extraFieldNTFS.writeUint64(getTimeNTFS(creationDate));
 				rawExtraFieldNTFS = extraFieldNTFS.array;
 			} catch {
 				rawExtraFieldNTFS = EMPTY_UINT8_ARRAY;
@@ -8375,8 +8375,8 @@ function getHeaderInfo(options) {
 	let storedLastAccessDate, storedCreationDate;
 	if (getLength(rawExtraFieldNTFS)) {
 		storedLastModDate = lastModDate;
-		storedLastAccessDate = lastAccessDate || lastModDate;
-		storedCreationDate = creationDate || lastModDate;
+		storedLastAccessDate = lastAccessDate;
+		storedCreationDate = creationDate;
 	} else if (getLength(rawExtraFieldExtendedTimestamp)) {
 		storedLastModDate = getDateUnix(lastModDate);
 		storedLastAccessDate = lastAccessDate && getDateUnix(lastAccessDate);
@@ -9093,10 +9093,11 @@ async function flushBufferedData(readable, writer, signal, onChunkWritten) {
 }
 
 function getTimeNTFS(date) {
-	if (date) {
-		const timeNTFS = ((BigInt(date.getTime()) + BigInt(11644473600000)) * BigInt(10000));
-		return timeNTFS < MIN_NTFS_TIME ? MIN_NTFS_TIME : timeNTFS > MAX_NTFS_TIME ? MAX_NTFS_TIME : timeNTFS;
+	if (!date) {
+		return UNSET_NTFS_TIME;
 	}
+	const timeNTFS = ((BigInt(date.getTime()) + BigInt(11644473600000)) * BigInt(10000));
+	return timeNTFS < MIN_NTFS_TIME ? MIN_NTFS_TIME : timeNTFS > MAX_NTFS_TIME ? MAX_NTFS_TIME : timeNTFS;
 }
 
 function getTimeUnix(date) {

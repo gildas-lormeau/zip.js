@@ -44,8 +44,15 @@ const CONTENT_CASES = [
 	{
 		name: "NTFS field without access and creation dates", options: { lastModDate: LAST_MODIFICATION_DATE, ntfsTimestamp: true }, expected: {
 			lastModDate: LAST_MODIFICATION_DATE,
-			lastAccessDate: LAST_MODIFICATION_DATE,
-			creationDate: LAST_MODIFICATION_DATE
+			lastAccessDate: undefined,
+			creationDate: undefined
+		}
+	},
+	{
+		name: "access date without creation date", options: { lastModDate: LAST_MODIFICATION_DATE, lastAccessDate: LAST_ACCESS_DATE }, expected: {
+			lastModDate: LAST_MODIFICATION_DATE,
+			lastAccessDate: LAST_ACCESS_DATE,
+			creationDate: undefined
 		}
 	}
 ];

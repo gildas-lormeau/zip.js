@@ -21,6 +21,7 @@ const MAX_UNIX_TIME = 2147483647;
 const MIN_DATE = new Date(1980, 0, 1, 0, 0, 0);
 const MAX_DATE = new Date(2107, 11, 31, 23, 59, 58);
 const NTFS_EPOCH_OFFSET = 11644473600000n;
+const UNSET_NTFS_TIME = 0n;
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 const textEncoder = new TextEncoder();
 
@@ -397,8 +398,8 @@ function resolveTimestamps(entry, fields, fail) {
 		lastModDate = ntfsToDate(ntfs.mtime);
 		const atimeDate = ntfsToDate(ntfs.atime);
 		const ctimeDate = ntfsToDate(ntfs.ctime);
-		const hasAtime = timestamp ? Boolean(timestamp.flags & 0x2) : ntfs.atime != ntfs.mtime;
-		const hasCtime = timestamp ? Boolean(timestamp.flags & 0x4) : ntfs.ctime != ntfs.mtime;
+		const hasAtime = timestamp ? Boolean(timestamp.flags & 0x2) : ntfs.atime != UNSET_NTFS_TIME;
+		const hasCtime = timestamp ? Boolean(timestamp.flags & 0x4) : ntfs.ctime != UNSET_NTFS_TIME;
 		if (hasAtime) {
 			lastAccessDate = atimeDate;
 		}

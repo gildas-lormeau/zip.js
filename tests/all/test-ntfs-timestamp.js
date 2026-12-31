@@ -76,6 +76,7 @@ async function test() {
 	}
 	await checkCentralDatesWinOverLocalDates();
 	await checkUnsetDates();
+	await checkDatesNotPassed();
 	await zip.terminateWorkers();
 }
 
@@ -117,6 +118,24 @@ async function checkUnsetDates() {
 	checkDates(accessDateOnlyEntry, { lastModDate: MIN_DOS_DATE, lastAccessDate: SEVEN_ZIP_ACCESS_DATE });
 	checkDates(accessDateOnlyEntry.extraFieldNTFS, { lastAccessDate: SEVEN_ZIP_ACCESS_DATE });
 	checkDates(await readFirstEntry(JAVA_FAR_DATE), { lastModDate: JAVA_DATE });
+}
+
+// a date that is not passed is stored as unset instead of being replaced by the last modification date
+async function checkDatesNotPassed() {
+	for (const options of [
+		{ lastModDate: IN_RANGE_DATE, lastAccessDate: SUB_SECOND_DATE },
+		{ lastModDate: IN_RANGE_DATE, creationDate: SUB_SECOND_DATE },
+		{ lastModDate: OUT_OF_RANGE_DATE },
+		{ lastModDate: IN_RANGE_DATE, ntfsTimestamp: true }
+	]) {
+		const entry = await writeAndReadEntry(options);
+		checkDates(entry, options);
+		checkDates(entry.extraFieldNTFS, options);
+		if (!options.lastAccessDate && entry.extraFieldNTFS.rawLastAccessDate !== BigInt(0) ||
+			!options.creationDate && entry.extraFieldNTFS.rawCreationDate !== BigInt(0)) {
+			throw new Error("expected the dates that are not passed to be stored as unset");
+		}
+	}
 }
 
 function checkDates(dates, expectedDates) {

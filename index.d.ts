@@ -3702,6 +3702,8 @@ export interface ZipWriterConstructorOptions extends WorkerConfiguration {
    * represent: a last modification date outside its supported range, or explicit {@link ZipWriterConstructorOptions#lastAccessDate}
    * or {@link ZipWriterConstructorOptions#creationDate} values.
    *
+   * The field always holds three dates: the last access and creation dates are stored as unset when they are not passed.
+   *
    * This option is ignored if the {@link ZipWriterConstructorOptions#extendedTimestamp} option is set to `false`.
    */
   ntfsTimestamp?: boolean;

@@ -393,6 +393,8 @@ By default, the NTFS extra field is stored only when it preserves information th
 represent: a last modification date outside its supported range, or explicit [ZipWriterConstructorOptions#lastAccessDate](#lastaccessdate)
 or [ZipWriterConstructorOptions#creationDate](#creationdate) values.
 
+The field always holds three dates: the last access and creation dates are stored as unset when they are not passed.
+
 This option is ignored if the [ZipWriterConstructorOptions#extendedTimestamp](#extendedtimestamp) option is set to `false`.
 
 ***
