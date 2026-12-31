@@ -25,6 +25,10 @@ const LAST_MODIFICATION_DATE = new Date(Date.UTC(2024, 3, 5, 6, 7, 9, 123));
 const LAST_ACCESS_DATE = new Date(Date.UTC(2024, 3, 6, 6, 7, 9, 456));
 const CREATION_DATE = new Date(Date.UTC(2024, 3, 4, 6, 7, 9, 789));
 const DATES = { lastModDate: LAST_MODIFICATION_DATE, lastAccessDate: LAST_ACCESS_DATE, creationDate: CREATION_DATE };
+const ANCIENT_DATE = new Date(Date.UTC(1500, 0, 1));
+const MAX_JS_DATE = new Date(8640000000000000);
+const MIN_NTFS_DATE = new Date(Date.UTC(1601, 0, 1));
+const MAX_NTFS_DATE = new Date("+030828-09-14T02:48:05.477Z");
 const PASSWORD = "password";
 const CONTENT_PROPERTY_NAMES = ["compressionMethod", "encrypted", "zipCrypto", "lastModDate", "rawLastModDate", "lastAccessDate", "creationDate"];
 const CONTENT_CASES = [
@@ -53,6 +57,20 @@ const CONTENT_CASES = [
 			lastModDate: LAST_MODIFICATION_DATE,
 			lastAccessDate: LAST_ACCESS_DATE,
 			creationDate: undefined
+		}
+	},
+	{
+		name: "dates before the NTFS range", options: { lastModDate: ANCIENT_DATE, lastAccessDate: ANCIENT_DATE, creationDate: ANCIENT_DATE }, expected: {
+			lastModDate: MIN_NTFS_DATE,
+			lastAccessDate: MIN_NTFS_DATE,
+			creationDate: MIN_NTFS_DATE
+		}
+	},
+	{
+		name: "dates after the NTFS range", options: { lastModDate: MAX_JS_DATE, lastAccessDate: MAX_JS_DATE, creationDate: MAX_JS_DATE }, expected: {
+			lastModDate: MAX_NTFS_DATE,
+			lastAccessDate: MAX_NTFS_DATE,
+			creationDate: MAX_NTFS_DATE
 		}
 	}
 ];

@@ -6105,7 +6105,7 @@
 				[PROPERTY_NAME_CREATION_DATE, rawCreationDate]
 			].forEach(([propertyName, rawDate]) => {
 				if (!UNSET_NTFS_TIMES.includes(rawDate)) {
-					extraFieldData[propertyName] = getDateNTFS(rawDate);
+					extraFieldData[propertyName] = getDateNTFS$1(rawDate);
 				}
 			});
 			Object.assign(extraFieldNTFS, extraFieldData);
@@ -6612,7 +6612,7 @@
 		return result < MIN_DATE ? MIN_DATE : result;
 	}
 
-	function getDateNTFS(timeRaw) {
+	function getDateNTFS$1(timeRaw) {
 		return new Date((Number((timeRaw / BigInt(10000)) - BigInt(11644473600000))));
 	}
 
@@ -8380,9 +8380,9 @@
 		let storedLastModDate = clampedLastModDate;
 		let storedLastAccessDate, storedCreationDate;
 		if (getLength(rawExtraFieldNTFS)) {
-			storedLastModDate = lastModDate;
-			storedLastAccessDate = lastAccessDate;
-			storedCreationDate = creationDate;
+			storedLastModDate = getDateNTFS(lastModDate);
+			storedLastAccessDate = lastAccessDate && getDateNTFS(lastAccessDate);
+			storedCreationDate = creationDate && getDateNTFS(creationDate);
 		} else if (getLength(rawExtraFieldExtendedTimestamp)) {
 			storedLastModDate = getDateUnix(lastModDate);
 			storedLastAccessDate = lastAccessDate && getDateUnix(lastAccessDate);
@@ -9104,6 +9104,10 @@
 		}
 		const timeNTFS = ((BigInt(date.getTime()) + BigInt(11644473600000)) * BigInt(10000));
 		return timeNTFS < MIN_NTFS_TIME ? MIN_NTFS_TIME : timeNTFS > MAX_NTFS_TIME ? MAX_NTFS_TIME : timeNTFS;
+	}
+
+	function getDateNTFS(date) {
+		return new Date(Number(getTimeNTFS(date) / BigInt(10000) - BigInt(11644473600000)));
 	}
 
 	function getTimeUnix(date) {
