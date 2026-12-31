@@ -173,9 +173,11 @@ jobs:
           # the arm64 images (macos-15, macos-26) are often short of runners, the job is then cancelled
           # after 15 minutes without starting; safaridriver fails to launch safari on macos-26-intel.
           # the macos 15 images are retired on 2027-11-29 (actions/runner-images#15456)
+          # the runner is sometimes slow enough for the heaviest tests to time out when 16 of them run in parallel
           - os: macos-15-intel
             browser: safari
             version: 'latest'
+            search: 'maxParallelTests=4'
 
           # native build
           - os: windows-2022
