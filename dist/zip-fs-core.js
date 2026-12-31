@@ -4893,6 +4893,7 @@
 		}
 	};
 	const MAX_SAFE_UINT64 = BigInt(Number.MAX_SAFE_INTEGER);
+	const UNSET_NTFS_TIMES = [BigInt(0), BigInt("0x8000000000000000")];
 	const MAX_END_OF_CENTRAL_DIR_PROBES = 64;
 	const MAX_DEFLATE_EXPANSION_RATIO = 1032;
 	const CENTRAL_DIRECTORY_UNREACHABLE = 0;
@@ -6095,10 +6096,16 @@
 				rawLastAccessDate,
 				rawCreationDate
 			});
-			const lastModDate = getDateNTFS(rawLastModDate);
-			const lastAccessDate = getDateNTFS(rawLastAccessDate);
-			const creationDate = getDateNTFS(rawCreationDate);
-			const extraFieldData = { lastModDate, lastAccessDate, creationDate };
+			const extraFieldData = {};
+			[
+				[PROPERTY_NAME_LAST_MODIFICATION_DATE, rawLastModDate],
+				[PROPERTY_NAME_LAST_ACCESS_DATE, rawLastAccessDate],
+				[PROPERTY_NAME_CREATION_DATE, rawCreationDate]
+			].forEach(([propertyName, rawDate]) => {
+				if (!UNSET_NTFS_TIMES.includes(rawDate)) {
+					extraFieldData[propertyName] = getDateNTFS(rawDate);
+				}
+			});
 			Object.assign(extraFieldNTFS, extraFieldData);
 			Object.assign(directory, extraFieldData, { rawLastAccessDate, rawCreationDate });
 		}
@@ -6730,7 +6737,7 @@
 	const ERR_INVALID_EXTRAFIELD_DATA = "Extra field data exceeds 64KB";
 	const MIN_UNIX_TIME = -2147483648;
 	const MAX_UNIX_TIME = 2147483647;
-	const MIN_NTFS_TIME = BigInt(0);
+	const MIN_NTFS_TIME = BigInt(1);
 	const MAX_NTFS_TIME = BigInt("0x7fffffffffffffff");
 	const ERR_UNSUPPORTED_FORMAT = "Zip64 is not supported (set the 'zip64' option to 'true')";
 	const ERR_UNDEFINED_UNCOMPRESSED_SIZE = "Undefined uncompressed size";
