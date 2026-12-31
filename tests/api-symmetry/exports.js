@@ -162,7 +162,7 @@ function moduleGraph(entryPoint) {
 		const source = readFileSync(ROOT + file, "utf8");
 		for (const [, specifier] of source.matchAll(/(?:^|[\s;}])(?:import|export)[\s\S]*?["']([^"']+)["']/gm)) {
 			if (specifier.startsWith(".") && specifier.endsWith(".js")) {
-				const resolved = resolve(dirname(ROOT + file), specifier).slice(ROOT.length);
+				const resolved = resolve(dirname(ROOT + file), specifier).slice(ROOT.length).replaceAll("\\", "/");
 				if (existsSync(ROOT + resolved)) {
 					visit(resolved);
 				}
