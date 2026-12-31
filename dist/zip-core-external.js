@@ -5060,7 +5060,7 @@ class ZipReader {
 		let declaredDirectoryDataLength = directoryDataLength;
 		const centralDirectoryEndOffset = endOfDirectoryInfo.offset -
 			(zip64EndOfDirectory ? zip64EndOfDirectoryLength + ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH : 0);
-		if (expectedLastDiskNumber != lastDiskNumber) {
+		if (lastDiskNumber && lastDiskNumber != expectedLastDiskNumber) {
 			throw new Error(ERR_SPLIT_ZIP_FILE);
 		}
 		if (directoryDataOffset < 0) {

@@ -1017,6 +1017,9 @@ export class Uint8ArrayReader extends Reader<Uint8Array> {}
  *
  * @remarks Elements that only provide a `ReadableStream` are buffered when the reader is initialized, since
  * mapping a global offset onto a disk requires the size of every disk.
+ *
+ * The volumes of a zip file cut into pieces after its creation (e.g. `.zip.001`, `.zip.002`... in 7-Zip) are
+ * supported as well.
  */
 export class SplitDataReader extends Reader<
   Reader<unknown>[] | ReadableReader[] | ReadableStream[]
