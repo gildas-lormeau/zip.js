@@ -4971,6 +4971,7 @@
 			let zip64EndOfDirectory;
 			let zip64EndOfDirectoryVersion2;
 			let zip64EndOfDirectoryLength = ZIP64_END_OF_CENTRAL_DIR_LENGTH;
+			let zip64OffsetDelta;
 			let directoryEncryptionInfo;
 			const requiresZip64 = directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || filesLength == MAX_16_BITS || diskNumber == MAX_16_BITS;
 			if (directoryDataOffset != MAX_32_BITS && diskNumber != MAX_16_BITS) {
@@ -4996,8 +4997,9 @@
 							directoryDataOffset != expectedDirectoryDataOffset) {
 							const originalDirectoryDataOffset = directoryDataOffset;
 							directoryDataOffset = expectedDirectoryDataOffset;
-							if (directoryDataOffset > originalDirectoryDataOffset) {
-								prependedDataLength = directoryDataOffset - originalDirectoryDataOffset;
+							zip64OffsetDelta = directoryDataOffset - originalDirectoryDataOffset;
+							if (requiresZip64 && zip64OffsetDelta > 0) {
+								prependedDataLength = zip64OffsetDelta;
 							}
 							endOfDirectoryArray = await readUint8Array(reader, directoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_LENGTH);
 							endOfDirectoryView = getDataView(endOfDirectoryArray);
@@ -5117,6 +5119,9 @@
 			} else if (!filesLength && directoryDataOffset < centralDirectoryEndOffset) {
 				prependedDataLength += centralDirectoryEndOffset - directoryDataOffset;
 				directoryDataOffset = centralDirectoryEndOffset;
+			}
+			if (zip64OffsetDelta && zip64OffsetDelta != prependedDataLength) {
+				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
 			}
 			const expectedDirectoryDataLength = centralDirectoryEndOffset - directoryDataOffset;
 			if (directoryDataLength != expectedDirectoryDataLength && expectedDirectoryDataLength >= 0) {

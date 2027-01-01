@@ -6,6 +6,7 @@ const CONTENTS = [["first.txt", "first content"], ["directory/second.txt", "seco
 const COMMENT = new TextEncoder().encode("archive comment");
 const END_OF_CENTRAL_DIR_LENGTH = 22;
 const ZIP64_RECORDS_LENGTH = 76;
+const ZIP64_LOCATOR_LENGTH = 20;
 
 export { test };
 
@@ -34,7 +35,49 @@ async function test() {
 		await assertAmbiguous(forgedArray, zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY, name);
 		assertWarnings(await readEntries(forgedArray), [zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY], name);
 	}
+
+	// The offset of the locator is wrong and no prepended data explains the difference
+	for (const delta of [-10, 10]) {
+		const forgedArray = array.slice();
+		const offset = array.length - END_OF_CENTRAL_DIR_LENGTH - ZIP64_LOCATOR_LENGTH + 8;
+		const view = new DataView(forgedArray.buffer);
+		view.setBigUint64(offset, view.getBigUint64(offset, true) + BigInt(delta), true);
+		await assertAmbiguous(forgedArray, zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY, "locator offset");
+		assertWarnings(await readEntries(forgedArray), [zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY], "locator offset");
+	}
+
+	// A tool which does not know zip64 adjusted the offsets to the prepended data, except in the zip64 records
+	const adjustedArray = prependedArray.slice();
+	adjustOffsets(adjustedArray, 100);
+	await assertAmbiguous(adjustedArray, zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY, "adjusted offsets");
+	const adjustedReasons = new Set((await readEntries(adjustedArray)).map(({ reason }) => reason));
+	if (!adjustedReasons.has(zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY) || !adjustedReasons.has(zip.WARNING_PREPENDED_DATA)) {
+		throw new Error("unexpected warnings (adjusted offsets): " + Array.from(adjustedReasons).join());
+	}
 	await zip.terminateWorkers();
+}
+
+function adjustOffsets(array, delta) {
+	const view = new DataView(array.buffer);
+	const recordOffset = array.length - END_OF_CENTRAL_DIR_LENGTH;
+	let offset = view.getUint32(recordOffset + 16, true) + delta;
+	view.setUint32(recordOffset + 16, offset, true);
+	for (let indexEntry = 0; indexEntry < CONTENTS.length; indexEntry++) {
+		const filenameLength = view.getUint16(offset + 28, true);
+		const extraFieldLength = view.getUint16(offset + 30, true);
+		if (view.getUint32(offset + 42, true) == 0xffffffff) {
+			const extraFieldOffset = offset + 46 + filenameLength;
+			let fieldOffset = extraFieldOffset;
+			while (view.getUint16(fieldOffset, true) != 1) {
+				fieldOffset += 4 + view.getUint16(fieldOffset + 2, true);
+			}
+			const valueOffset = fieldOffset + 4 + view.getUint16(fieldOffset + 2, true) - 8;
+			view.setBigUint64(valueOffset, view.getBigUint64(valueOffset, true) + BigInt(delta), true);
+		} else {
+			view.setUint32(offset + 42, view.getUint32(offset + 42, true) + delta, true);
+		}
+		offset += 46 + filenameLength + extraFieldLength + view.getUint16(offset + 32, true);
+	}
 }
 
 async function buildZip(comment) {

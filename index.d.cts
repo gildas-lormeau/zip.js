@@ -6050,7 +6050,7 @@ export const WARNING_MISSING_ZIP64_EXTRA_FIELD: string;
 export const WARNING_DUPLICATE_FILENAME: string;
 /**
  * Warning reason: the end of central directory record and its Zip64 counterpart disagree on a field stored in
- * both, or the Zip64 locator points to a record which is not the one that precedes it (see
+ * both, or the Zip64 locator does not point to the record that precedes it (see
  * {@link ZipReader#warnings}); the reason of {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
  */
 export const WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY: string;
