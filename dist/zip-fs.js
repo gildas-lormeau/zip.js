@@ -4959,7 +4959,8 @@
 			}
 			const endOfDirectoryView = getDataView(endOfDirectoryInfo);
 			let directoryDataLength = getUint32$1(endOfDirectoryView, 12);
-			let directoryDataOffset = getUint32$1(endOfDirectoryView, 16);
+			const storedDirectoryDataOffset = getUint32$1(endOfDirectoryView, 16);
+			let directoryDataOffset = storedDirectoryDataOffset;
 			const commentOffset = endOfDirectoryInfo.offset;
 			const commentLength = getUint16$1(endOfDirectoryView, 20);
 			const appendedDataOffset = commentOffset + END_OF_CENTRAL_DIR_LENGTH + commentLength;
@@ -4980,12 +4981,13 @@
 			let zip64EndOfDirectory;
 			let zip64EndOfDirectoryVersion2;
 			let zip64EndOfDirectoryLength = ZIP64_END_OF_CENTRAL_DIR_LENGTH;
+			let zip64OffsetDelta;
 			let directoryEncryptionInfo;
 			const requiresZip64 = directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || filesLength == MAX_16_BITS || diskNumber == MAX_16_BITS;
 			if (directoryDataOffset != MAX_32_BITS && diskNumber != MAX_16_BITS) {
 				directoryDataOffset += getDiskOffset$1(reader, diskNumber);
 			}
-			if (requiresZip64) {
+			if (requiresZip64 || await hasRedundantZip64EndOfDirectory(reader, endOfDirectoryInfo.offset, directoryDataOffset + directoryDataLength)) {
 				const endOfDirectoryLocatorArray = endOfDirectoryInfo.offset >= ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH ?
 					await readUint8Array(reader, endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH) :
 					EMPTY_UINT8_ARRAY;
@@ -5005,8 +5007,9 @@
 							directoryDataOffset != expectedDirectoryDataOffset) {
 							const originalDirectoryDataOffset = directoryDataOffset;
 							directoryDataOffset = expectedDirectoryDataOffset;
-							if (directoryDataOffset > originalDirectoryDataOffset) {
-								prependedDataLength = directoryDataOffset - originalDirectoryDataOffset;
+							zip64OffsetDelta = directoryDataOffset - originalDirectoryDataOffset;
+							if (requiresZip64 && zip64OffsetDelta > 0) {
+								prependedDataLength = zip64OffsetDelta;
 							}
 							endOfDirectoryArray = await readUint8Array(reader, directoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_LENGTH);
 							endOfDirectoryView = getDataView(endOfDirectoryArray);
@@ -5050,7 +5053,12 @@
 					} else if (directoryDataLength != getBigUint64(endOfDirectoryView, 40)) {
 						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
 					}
-					directoryDataOffset = getDiskOffset$1(reader, diskNumber) + getBigUint64(endOfDirectoryView, 48) + prependedDataLength;
+					const zip64DirectoryDataOffset = getBigUint64(endOfDirectoryView, 48);
+					if (storedDirectoryDataOffset != MAX_32_BITS && storedDirectoryDataOffset != zip64DirectoryDataOffset) {
+						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+					}
+					directoryDataOffset = getDiskOffset$1(reader, diskNumber) + prependedDataLength +
+						(requiresZip64 ? zip64DirectoryDataOffset : storedDirectoryDataOffset);
 				} else if (directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || diskNumber == MAX_16_BITS) {
 					throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
 				}
@@ -5122,6 +5130,9 @@
 				prependedDataLength += centralDirectoryEndOffset - directoryDataOffset;
 				directoryDataOffset = centralDirectoryEndOffset;
 			}
+			if (zip64OffsetDelta && zip64OffsetDelta != prependedDataLength) {
+				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+			}
 			const expectedDirectoryDataLength = centralDirectoryEndOffset - directoryDataOffset;
 			if (directoryDataLength != expectedDirectoryDataLength && expectedDirectoryDataLength >= 0) {
 				directoryDataLength = expectedDirectoryDataLength;
@@ -5155,7 +5166,7 @@
 			const filenames = new Set();
 			let duplicateFilename;
 			let previousEntryPosition = -Infinity;
-			const recoverWrappedFilesLength = !checkAmbiguity && !zip64EndOfDirectory;
+			const recoverWrappedFilesLength = !checkAmbiguity && !(zip64EndOfDirectory && requiresZip64);
 			if (!filesLength && recoverWrappedFilesLength) {
 				filesLength = getWrappedFilesLength(directoryView, directoryArray, offset);
 				if (filesLength) {
@@ -5742,6 +5753,13 @@
 				return startOffset + indexByte;
 			}
 		}
+	}
+
+	async function hasRedundantZip64EndOfDirectory(reader, endOfDirectoryOffset, directoryEndOffset) {
+		const locatorOffset = endOfDirectoryOffset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH;
+		return directoryEndOffset <= locatorOffset - ZIP64_END_OF_CENTRAL_DIR_LENGTH &&
+			await startsWithSignature(reader, locatorOffset, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE) &&
+			await findZip64EndOfDirectoryOffset(reader, locatorOffset) !== UNDEFINED_VALUE;
 	}
 
 	async function probeLocalHeaders(reader, directoryArray, directoryView, offsetDelta) {

@@ -323,6 +323,7 @@ export default ([
 	{ title: "Zip64 (streamed local extra field)", script: "./test-zip64-stream-local-field.js" },
 	{ title: "Zip64 (unreadable local extra field)", script: "./test-zip64-local-field-unreadable.js" },
 	{ title: "Zip64 (entry layout)", script: "./test-zip64-entry-layout.js" },
+	{ title: "Zip64 (redundant end of central directory record)", script: "./test-zip64-redundant-record.js" },
 	{ title: "Data descriptor width", script: "./test-data-descriptor-width.js" },
 	{ title: "Data descriptor of AES entries", script: "./test-data-descriptor-aes.js" },
 	{ title: "Zip64", script: "./test-zip64.js" },
