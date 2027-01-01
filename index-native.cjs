@@ -4945,7 +4945,8 @@ class ZipReader {
 		}
 		const endOfDirectoryView = getDataView(endOfDirectoryInfo);
 		let directoryDataLength = getUint32$1(endOfDirectoryView, 12);
-		let directoryDataOffset = getUint32$1(endOfDirectoryView, 16);
+		const storedDirectoryDataOffset = getUint32$1(endOfDirectoryView, 16);
+		let directoryDataOffset = storedDirectoryDataOffset;
 		const commentOffset = endOfDirectoryInfo.offset;
 		const commentLength = getUint16$1(endOfDirectoryView, 20);
 		const appendedDataOffset = commentOffset + END_OF_CENTRAL_DIR_LENGTH + commentLength;
@@ -4971,7 +4972,7 @@ class ZipReader {
 		if (directoryDataOffset != MAX_32_BITS && diskNumber != MAX_16_BITS) {
 			directoryDataOffset += getDiskOffset$1(reader, diskNumber);
 		}
-		if (requiresZip64) {
+		if (requiresZip64 || await hasRedundantZip64EndOfDirectory(reader, endOfDirectoryInfo.offset, directoryDataOffset + directoryDataLength)) {
 			const endOfDirectoryLocatorArray = endOfDirectoryInfo.offset >= ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH ?
 				await readUint8Array(reader, endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH) :
 				EMPTY_UINT8_ARRAY;
@@ -5033,7 +5034,12 @@ class ZipReader {
 				} else if (directoryDataLength != getBigUint64(endOfDirectoryView, 40)) {
 					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
 				}
-				directoryDataOffset = getDiskOffset$1(reader, diskNumber) + getBigUint64(endOfDirectoryView, 48) + prependedDataLength;
+				const zip64DirectoryDataOffset = getBigUint64(endOfDirectoryView, 48);
+				if (storedDirectoryDataOffset != MAX_32_BITS && storedDirectoryDataOffset != zip64DirectoryDataOffset) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+				}
+				directoryDataOffset = getDiskOffset$1(reader, diskNumber) + prependedDataLength +
+					(requiresZip64 ? zip64DirectoryDataOffset : storedDirectoryDataOffset);
 			} else if (directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || diskNumber == MAX_16_BITS) {
 				throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
 			}
@@ -5138,7 +5144,7 @@ class ZipReader {
 		const filenames = new Set();
 		let duplicateFilename;
 		let previousEntryPosition = -Infinity;
-		const recoverWrappedFilesLength = !checkAmbiguity && !zip64EndOfDirectory;
+		const recoverWrappedFilesLength = !checkAmbiguity && !(zip64EndOfDirectory && requiresZip64);
 		if (!filesLength && recoverWrappedFilesLength) {
 			filesLength = getWrappedFilesLength(directoryView, directoryArray, offset);
 			if (filesLength) {
@@ -5725,6 +5731,13 @@ async function findZip64EndOfDirectoryOffset(reader, endOffset) {
 			return startOffset + indexByte;
 		}
 	}
+}
+
+async function hasRedundantZip64EndOfDirectory(reader, endOfDirectoryOffset, directoryEndOffset) {
+	const locatorOffset = endOfDirectoryOffset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH;
+	return directoryEndOffset <= locatorOffset - ZIP64_END_OF_CENTRAL_DIR_LENGTH &&
+		await startsWithSignature(reader, locatorOffset, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE) &&
+		await findZip64EndOfDirectoryOffset(reader, locatorOffset) !== UNDEFINED_VALUE;
 }
 
 async function probeLocalHeaders(reader, directoryArray, directoryView, offsetDelta) {

@@ -1,0 +1,92 @@
+/* global TextEncoder */
+
+import * as zip from "../zip-lib.js";
+
+const CONTENTS = [["first.txt", "first content"], ["directory/second.txt", "second content"]];
+const COMMENT = new TextEncoder().encode("archive comment");
+const END_OF_CENTRAL_DIR_LENGTH = 22;
+const ZIP64_RECORDS_LENGTH = 76;
+
+export { test };
+
+// Info-ZIP writes the zip64 end of central directory record as soon as one entry is zip64, e.g. when it
+// reads from a pipe, and stores the real values in the end of central directory record when they fit
+async function test() {
+	zip.configure({ useWebWorkers: false });
+	const array = await buildZip();
+	for (const strictness of ["strict", "balanced", "tolerant"]) {
+		assertWarnings(await readEntries(array, { strictness }), []);
+		assertWarnings(await readEntries(await buildZip(COMMENT), { strictness }), []);
+	}
+	const prependedArray = new Uint8Array(array.length + 100);
+	prependedArray.set(array, 100);
+	assertWarnings(await readEntries(prependedArray), [zip.WARNING_PREPENDED_DATA]);
+	await assertAmbiguous(prependedArray, zip.WARNING_PREPENDED_DATA);
+
+	for (const { name, offset, setValue } of [
+		{ name: "disk number", offset: 16, setValue: (view, offset) => view.setUint32(offset, 1, true) },
+		{ name: "entry count", offset: 32, setValue: (view, offset) => view.setBigUint64(offset, 1n, true) },
+		{ name: "directory size", offset: 40, setValue: (view, offset) => view.setBigUint64(offset, 46n, true) },
+		{ name: "directory offset", offset: 48, setValue: (view, offset) => view.setBigUint64(offset, 0n, true) }
+	]) {
+		const forgedArray = array.slice();
+		setValue(new DataView(forgedArray.buffer), array.length - END_OF_CENTRAL_DIR_LENGTH - ZIP64_RECORDS_LENGTH + offset);
+		await assertAmbiguous(forgedArray, zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY, name);
+		assertWarnings(await readEntries(forgedArray), [zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY], name);
+	}
+	await zip.terminateWorkers();
+}
+
+async function buildZip(comment) {
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter(), { zip64: true });
+	for (const [filename, content] of CONTENTS) {
+		await zipWriter.add(filename, new zip.TextReader(content));
+	}
+	const array = await zipWriter.close(comment);
+	const view = new DataView(array.buffer, array.byteOffset, array.byteLength);
+	const recordOffset = array.length - END_OF_CENTRAL_DIR_LENGTH - (comment ? comment.length : 0);
+	const zip64RecordOffset = recordOffset - ZIP64_RECORDS_LENGTH;
+	view.setUint16(recordOffset + 4, 0, true);
+	view.setUint16(recordOffset + 6, 0, true);
+	view.setUint16(recordOffset + 8, CONTENTS.length, true);
+	view.setUint16(recordOffset + 10, CONTENTS.length, true);
+	view.setUint32(recordOffset + 12, Number(view.getBigUint64(zip64RecordOffset + 40, true)), true);
+	view.setUint32(recordOffset + 16, Number(view.getBigUint64(zip64RecordOffset + 48, true)), true);
+	return array;
+}
+
+async function readEntries(array, options) {
+	const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(array), options);
+	const entries = await zipReader.getEntries();
+	if (entries.length != CONTENTS.length) {
+		throw new Error("unexpected number of entries: " + entries.length);
+	}
+	for (let indexEntry = 0; indexEntry < entries.length; indexEntry++) {
+		const [filename, content] = CONTENTS[indexEntry];
+		const entry = entries[indexEntry];
+		if (entry.filename != filename || await entry.getData(new zip.TextWriter()) != content) {
+			throw new Error("unexpected entry: " + entry.filename);
+		}
+	}
+	await zipReader.close();
+	return zipReader.warnings;
+}
+
+function assertWarnings(warnings, expectedReasons, name = "archive") {
+	const reasons = warnings.map(({ reason }) => reason);
+	if (reasons.join() != expectedReasons.join()) {
+		throw new Error("unexpected warnings (" + name + "): " + reasons.join());
+	}
+}
+
+async function assertAmbiguous(array, expectedReason, name = "archive") {
+	try {
+		await readEntries(array, { strictness: "strict" });
+	} catch (error) {
+		if (error.message != zip.ERR_AMBIGUOUS_ARCHIVE || error.reason != expectedReason) {
+			throw error;
+		}
+		return;
+	}
+	throw new Error("the " + name + " should be rejected in strict mode");
+}
