@@ -6,13 +6,13 @@ async function test() {
 	zip.configure({ chunkSize: 128, useWebWorkers: false });
 
 	const cases = [
-		{ name: "numeric-all", msdosAttributesRaw: 0x33 }, // readOnly + archive + hidden (0x01 + 0x20 + 0x02)
+		{ name: "numeric-all", msdosAttributesRaw: 0x23 }, // readOnly + archive + hidden (0x01 + 0x20 + 0x02)
 		{ name: "numeric-none", msdosAttributesRaw: 0x00 },
-		{ name: "numeric-dir", msdosAttributesRaw: 0x10 }, // directory
+		{ name: "numeric-dir", msdosAttributesRaw: 0x10, noData: true }, // directory
 		{ name: "numeric-system", msdosAttributesRaw: 0x04 }, // system
 		{ name: "object-all", msdosAttributes: { readOnly: true, hidden: true, system: true, directory: false, archive: true } },
 		{ name: "object-none", msdosAttributes: { readOnly: false, hidden: false, system: false, directory: false, archive: false } },
-		{ name: "object-dir", msdosAttributes: { readOnly: false, hidden: false, system: false, directory: true, archive: false } }
+		{ name: "object-dir", msdosAttributes: { readOnly: false, hidden: false, system: false, directory: true, archive: false }, noData: true }
 	];
 
 	try {
@@ -22,7 +22,7 @@ async function test() {
 			const options = { compressionMethod: 0 };
 			options.msdosAttributesRaw = c.msdosAttributesRaw;
 			options.msdosAttributes = c.msdosAttributes;
-			await zipWriter.add("file.txt", new zip.Uint8ArrayReader(new Uint8Array([0x41])), options);
+			await zipWriter.add("file.txt", c.noData ? null : new zip.Uint8ArrayReader(new Uint8Array([0x41])), options);
 			await zipWriter.close();
 			const dataBlob = await blobWriter.getData();
 			const zipReader = new zip.ZipReader(new zip.BlobReader(dataBlob));

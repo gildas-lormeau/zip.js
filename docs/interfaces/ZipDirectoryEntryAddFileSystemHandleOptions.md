@@ -361,6 +361,9 @@ attribute (`0x10`), which is kept when it is set on a folder entry. When omitted
 the other options (e.g. the MS-DOS directory attribute for folder entries, Unix default permissions when
 `msDosCompatible` is `false`).
 
+The attributes of a directory throw an [ERR\_INVALID\_DIRECTORY\_ATTRIBUTES](../variables/ERR_INVALID_DIRECTORY_ATTRIBUTES.md) error on an entry which has data
+and is not a directory, whichever option sets them.
+
 #### Inherited from
 
 [`ZipWriterAddDataOptions`](ZipWriterAddDataOptions.md).[`externalFileAttributes`](ZipWriterAddDataOptions.md#externalfileattributes)
@@ -670,8 +673,9 @@ false
 `true` to always store the NTFS extra field, `false` to never store it.
 
 By default, the NTFS extra field is stored only when it preserves information the extended timestamp extra field cannot
-represent: a last modification date outside its supported range, or explicit [ZipWriterConstructorOptions#lastAccessDate](ZipWriterConstructorOptions.md#lastaccessdate)
-or [ZipWriterConstructorOptions#creationDate](ZipWriterConstructorOptions.md#creationdate) values.
+represent: a last modification date outside its supported range, explicit [ZipWriterConstructorOptions#lastAccessDate](ZipWriterConstructorOptions.md#lastaccessdate)
+or [ZipWriterConstructorOptions#creationDate](ZipWriterConstructorOptions.md#creationdate) values, or the milliseconds of the last modification date of a copied
+entry (see [ZipWriterAddDataOptions#entry](ZipWriterAddDataOptions.md#entry)). The milliseconds of any other last modification date are not stored.
 
 The field always holds three dates: the last access and creation dates are stored as unset when they are not passed.
 

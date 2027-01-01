@@ -6866,6 +6866,7 @@
 	const ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES = "Invalid externalFileAttributes (must be a 32-bit integer)";
 	const ERR_INVALID_INTERNAL_FILE_ATTRIBUTES = "Invalid internalFileAttributes (must be integer 0..65535)";
 	const ERR_INVALID_MSDOS_DATA = "Invalid msdosAttributes (must be an object with boolean flags)";
+	const ERR_INVALID_DIRECTORY_ATTRIBUTES = "Invalid directory attributes (the entry has data but is not a directory)";
 	const ERR_INVALID_LEVEL = "Invalid level (must be integer 0..9)";
 	const ERR_INVALID_UNCOMPRESSED_SIZE_OPTION = "Invalid uncompressedSize option (must be a non-negative integer)";
 	const ERR_INVALID_SIGNATURE_DATA = "Signature data exceeds 64KB";
@@ -7246,6 +7247,7 @@
 				getOptionValue(zipWriter, options, PROPERTY_NAME_LAST_MODIFICATION_DATE));
 			delete options[OPTION_ENTRY];
 			options = Object.assign(entryOptions, passThroughOptions, options);
+			preserveLastModDate(zipWriter, entry, options);
 			if (passThrough === true && options[PROPERTY_NAME_ENCRYPTED] && options[PROPERTY_NAME_ZIPCRYPTO]) {
 				if (passThroughOptions.dataDescriptor !== UNDEFINED_VALUE) {
 					options[OPTION_DATA_DESCRIPTOR] = passThroughOptions.dataDescriptor;
@@ -7300,7 +7302,7 @@
 	}
 
 	async function addFile(zipWriter, name, reader, options) {
-		const attributesInfo = resolveAttributes(zipWriter, name, options);
+		const attributesInfo = resolveAttributes(zipWriter, name, options, Boolean(reader));
 		({ name } = attributesInfo);
 		const metadataInfo = resolveMetadata(zipWriter, name, options);
 		const { comment } = metadataInfo;
@@ -7452,6 +7454,13 @@
 		return { entryOptions, passThroughOptions };
 	}
 
+	function preserveLastModDate(zipWriter, { lastModDate }, options) {
+		if (lastModDate instanceof Date && lastModDate.getTime() % 1000 && options[PROPERTY_NAME_LAST_MODIFICATION_DATE] === lastModDate &&
+			getOptionValue(zipWriter, options, OPTION_NTFS_TIMESTAMP) === UNDEFINED_VALUE) {
+			options[OPTION_NTFS_TIMESTAMP] = true;
+		}
+	}
+
 	function checkZipCryptoDate(zipWriter, { rawLastModDate }, options) {
 		if (options[OPTION_DATA_DESCRIPTOR] === false) {
 			return;
@@ -7475,7 +7484,7 @@
 		return ((dosLastModDate.getHours() << 3) | (dosLastModDate.getMinutes() >> 3)) & MAX_8_BITS;
 	}
 
-	function resolveAttributes(zipWriter, name, options) {
+	function resolveAttributes(zipWriter, name, options, hasContent) {
 		let msDosCompatible = getOptionValue(zipWriter, options, PROPERTY_NAME_MS_DOS_COMPATIBLE);
 		let versionMadeBy = getNumberOptionValue(zipWriter, options, PROPERTY_NAME_VERSION_MADE_BY, msDosCompatible ? VERSION_MADE_BY_MSDOS : VERSION_MADE_BY_UNIX);
 		const executable = getOptionValue(zipWriter, options, PROPERTY_NAME_EXECUTABLE);
@@ -7576,13 +7585,17 @@
 		const unixExternalUpper = (externalFileAttributes >> 16) & MAX_16_BITS;
 		const unixFileType = unixExternalUpper & FILE_ATTR_UNIX_TYPE_MASK;
 		const symlink = unixFileType == FILE_ATTR_UNIX_TYPE_SYMLINK;
+		msDosCompatible = versionMadeBy >> 8 == 0;
+		if (hasContent && !directory && (unixFileType == FILE_ATTR_UNIX_TYPE_DIR || (msDosCompatible && msdosAttributes.directory))) {
+			throw new Error(ERR_INVALID_DIRECTORY_ATTRIBUTES);
+		}
 		return {
 			name,
 			resolvedOptions: {
 				executable: !directory && !symlink && unixFileType != FILE_ATTR_UNIX_TYPE_DIR &&
 					Boolean(unixExternalUpper & FILE_ATTR_UNIX_EXECUTABLE_MASK),
 				versionMadeBy,
-				msDosCompatible: versionMadeBy >> 8 == 0,
+				msDosCompatible,
 				externalFileAttributes,
 				unixExternalUpper,
 				uid,
@@ -9931,6 +9944,7 @@
 	exports.ERR_INVALID_COMPRESSED_DATA = ERR_INVALID_COMPRESSED_DATA;
 	exports.ERR_INVALID_CRC32 = ERR_INVALID_CRC32;
 	exports.ERR_INVALID_DATE = ERR_INVALID_DATE;
+	exports.ERR_INVALID_DIRECTORY_ATTRIBUTES = ERR_INVALID_DIRECTORY_ATTRIBUTES;
 	exports.ERR_INVALID_ENCRYPTION_STRENGTH = ERR_INVALID_ENCRYPTION_STRENGTH;
 	exports.ERR_INVALID_ENTRY = ERR_INVALID_ENTRY;
 	exports.ERR_INVALID_ENTRY_COMMENT = ERR_INVALID_ENTRY_COMMENT;

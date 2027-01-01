@@ -49,6 +49,8 @@ async function test() {
 	await attributesAndVersionsKeepAcceptingValidValues();
 	await msdosAttributesRejectOtherShapes();
 	await msdosAttributesKeepAcceptingValidValues();
+	await directoryAttributesRejectData();
+	await directoryAttributesKeepAcceptingDirectories();
 	configureRejectsValuesThatUsedToHang();
 	configureKeepsAcceptingValidValues();
 	configureRejectsStreamsOfAnotherType();
@@ -273,7 +275,7 @@ async function msdosAttributesRejectOtherShapes() {
 async function msdosAttributesKeepAcceptingValidValues() {
 	const attributeCases = [
 		[{ msdosAttributesRaw: 0 }, 0],
-		[{ msdosAttributesRaw: 255 }, 255],
+		[{ msdosAttributesRaw: 0xef }, 0xef],
 		[{ msdosAttributesRaw: "1" }, 1],
 		[{ msdosAttributes: {} }, 0],
 		[{ msdosAttributes: { readOnly: true, archive: true } }, 0x21]
@@ -282,6 +284,64 @@ async function msdosAttributesKeepAcceptingValidValues() {
 		const [entry] = await readEntries(await buildZip(options));
 		if (entry.msdosAttributesRaw != expectedAttributes) {
 			throw new Error("expected msdosAttributesRaw " + expectedAttributes + " for " + JSON.stringify(options) + " got " + entry.msdosAttributesRaw);
+		}
+	}
+}
+
+// The attributes of a directory used to be accepted on a file holding data: the entry was read back as a
+// directory, and strict mode rejected the archive.
+async function directoryAttributesRejectData() {
+	for (const options of [
+		{ externalFileAttributes: 0x41ed0000 },
+		{ externalFileAttributes: 0x10, versionMadeBy: 20 },
+		{ unixMode: 0o40755 },
+		{ msdosAttributes: { directory: true } },
+		{ msdosAttributesRaw: 255 }
+	]) {
+		await assertThrows(options, zip.ERR_INVALID_DIRECTORY_ATTRIBUTES, JSON.stringify(options));
+		const zipFs = new zip.fs.FS();
+		zipFs.addText("test.txt", CONTENT, options);
+		for (const run of [() => zipFs.exportUint8Array({ level: 0 }), () => zipFs.getExportedSize({ level: 0 })]) {
+			let thrownError;
+			try {
+				await run();
+			} catch (error) {
+				thrownError = error;
+			}
+			assertMessage(thrownError, zip.ERR_INVALID_DIRECTORY_ATTRIBUTES, "filesystem API: " + JSON.stringify(options));
+		}
+	}
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	let thrownError;
+	try {
+		await zipWriter.add("test.txt", new zip.TextReader(CONTENT), { unixMode: 0o40755 });
+	} catch (error) {
+		thrownError = error;
+	}
+	assertMessage(thrownError, zip.ERR_INVALID_DIRECTORY_ATTRIBUTES, "first call of add()");
+	await zipWriter.add("test.txt", new zip.TextReader(CONTENT), { unixMode: 0o755 });
+	const entries = await readEntries(await zipWriter.close(), { strictness: "strict" });
+	if (entries.length != 1 || entries[0].directory) {
+		throw new Error("expected the name to be available again after the error");
+	}
+}
+
+// The MS-DOS bit means nothing in an entry made by Unix, and an entry without data can be a directory
+// whatever its name.
+async function directoryAttributesKeepAcceptingDirectories() {
+	for (const [name, text, options, directory] of [
+		["folder", undefined, { externalFileAttributes: 0x41ed0010 }, true],
+		["folder", undefined, { msdosAttributesRaw: 0x10 }, true],
+		["folder/", undefined, { unixMode: 0o40755 }, true],
+		["folder", undefined, { directory: true, unixMode: 0o40755 }, true],
+		["folder/", CONTENT, { unixMode: 0o40755 }, true],
+		["test.txt", CONTENT, { externalFileAttributes: 0x10 }, false]
+	]) {
+		const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		await zipWriter.add(name, text && new zip.TextReader(text), options);
+		const [entry] = await readEntries(await zipWriter.close(), { strictness: "strict" });
+		if (entry.directory !== directory) {
+			throw new Error("expected directory " + directory + " for " + name + " " + JSON.stringify(options));
 		}
 	}
 }

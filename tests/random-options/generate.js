@@ -16,7 +16,7 @@ const OPTIONS = {
 	dataDescriptor: [true, false],
 	dataDescriptorSignature: [true, false],
 	msDosCompatible: [true, false],
-	// the attributes of a directory are not used here, strict mode rejects them on a file that holds data
+	// the attributes of a directory are not used here, ZipWriter#add() rejects them on a file that holds data
 	externalFileAttributes: [0, 0x20, 0x81a40000, 0x81ed0001],
 	internalFileAttributes: [0, 1],
 	msdosAttributesRaw: [0, 1, 0x21],

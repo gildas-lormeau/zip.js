@@ -23,6 +23,9 @@ const SEVEN_ZIP_DEFAULT = "data:application/zip;base64,UEsDBAoAAAAAAMpjIVJZ+0v0C
 const SEVEN_ZIP_ACCESS_DATE_ONLY = "data:application/zip;base64,UEsDBAoAAAAAAAAAIQBZ+0v0CwAAAAsAAAAFAAAAYS50eHRMb3JlbSBpcHN1bVBLAQI/AwoAAAAAAAAAIQBZ+0v0CwAAAAsAAAAFACQAAAAAAAAAIICkgQAAAABhLnR4dAoAIAAAAAAAAQAYAAAAAAAAAAAAGW5oCeaY3QEAAAAAAAAAAFBLBQYAAAAAAQABAFcAAAAuAAAAAAA=";
 // created with java.util.zip.ZipOutputStream (OpenJDK) and setLastModifiedTime(2040-01-02T03:04:05Z)
 const JAVA_FAR_DATE = "data:application/zip;base64,UEsDBBQACAgIAIIYIngAAAAAAAAAAAAAAAAFACQAYS50eHQKACAAAAAAAAEAGACAwFuOZC3sAQAAAAAAAACAAAAAAAAAAIDzyS9KzVXILCguzQUAUEsHCFn7S/QNAAAACwAAAFBLAQIUABQACAgIAIIYInhZ+0v0DQAAAAsAAAAFACQAAAAAAAAAAAAAAAAAAABhLnR4dAoAIAAAAAAAAQAYAIDAW45kLewBAAAAAAAAAIAAAAAAAAAAgFBLBQYAAAAAAQABAFcAAABkAAAAAAA=";
+// created with 7-Zip 25.00 on Windows: 7z a -tzip file.zip a.txt
+const SEVEN_ZIP_SUB_SECOND = "data:application/zip;base64,UEsDBAoAAAAAAC+wIV6uZCWSCAAAAAgAAAAFAAAAYS50eHRoZWxsbyANClBLAQI/AAoAAAAAAC+wIV6uZCWSCAAAAAgAAAAFACQAAAAAAAAAIAAAAAAAAABhLnR4dAoAIAAAAAAAAQAYAI/Kt0Uzmt0BAAAAAAAAAAAAAAAAAAAAAFBLBQYAAAAAAQABAFcAAAArAAAAAAA=";
+const SEVEN_ZIP_SUB_SECOND_DATE = new Date("2027-01-01T21:01:29.466Z");
 
 export { test };
 
@@ -77,6 +80,8 @@ async function test() {
 	await checkCentralDatesWinOverLocalDates();
 	await checkUnsetDates();
 	await checkDatesNotPassed();
+	await checkCopiedMilliseconds();
+	await checkMillisecondsNotStored();
 	await zip.terminateWorkers();
 }
 
@@ -136,6 +141,61 @@ async function checkDatesNotPassed() {
 			throw new Error("expected the dates that are not passed to be stored as unset");
 		}
 	}
+}
+
+// 7-Zip stores the last modification date only by default, and this date has milliseconds: a copy has to keep
+// them although no access or creation date is set
+async function checkCopiedMilliseconds() {
+	const entry = await readEntry(new zip.Data64URIReader(SEVEN_ZIP_SUB_SECOND));
+	checkDates(entry, { lastModDate: SEVEN_ZIP_SUB_SECOND_DATE });
+	for (const passThrough of [undefined, true, "compressed"]) {
+		checkCopy(await copyEntry(entry, { passThrough }), { lastModDate: SEVEN_ZIP_SUB_SECOND_DATE }, true);
+	}
+	const zipFs = new zip.fs.FS();
+	await zipFs.importData64URI(SEVEN_ZIP_SUB_SECOND);
+	const exportedData = await zipFs.exportUint8Array();
+	checkCopy(await readEntry(new zip.Uint8ArrayReader(exportedData)), { lastModDate: SEVEN_ZIP_SUB_SECOND_DATE }, true);
+	if (await zipFs.getExportedSize({ readerOptions: { passThrough: true } }) != (await zipFs.exportUint8Array({ readerOptions: { passThrough: true } })).length) {
+		throw new Error("unexpected exported size");
+	}
+}
+
+// the field is not needed without milliseconds, and the options of the caller always win
+async function checkMillisecondsNotStored() {
+	const truncatedDate = new Date("2027-01-01T21:01:29.000Z");
+	const entry = await readEntry(new zip.Data64URIReader(SEVEN_ZIP_SUB_SECOND));
+	checkCopy(await copyEntry(entry, { ntfsTimestamp: false }), { lastModDate: truncatedDate }, false);
+	checkCopy(await copyEntry(entry, {}, { ntfsTimestamp: false }), { lastModDate: truncatedDate }, false);
+	checkCopy(await copyEntry(entry, { lastModDate: SUB_SECOND_DATE }), { lastModDate: IN_RANGE_DATE }, false);
+	checkCopy(await copyEntry(await readFirstEntry(SEVEN_ZIP_DEFAULT)), { lastModDate: SEVEN_ZIP_DATE }, false);
+	checkCopy(await writeAndReadEntry({ lastModDate: SUB_SECOND_DATE }), { lastModDate: IN_RANGE_DATE }, false);
+	const zipFs = new zip.fs.FS();
+	await zipFs.importData64URI(SEVEN_ZIP_SUB_SECOND);
+	for (const [options, lastModDate] of [[{ ntfsTimestamp: false }, truncatedDate], [{ lastModDate: SUB_SECOND_DATE }, IN_RANGE_DATE]]) {
+		checkCopy(await readEntry(new zip.Uint8ArrayReader(await zipFs.exportUint8Array(options))), { lastModDate }, false);
+	}
+}
+
+function checkCopy(entry, expectedDates, expectedFieldNTFS) {
+	checkDates(entry, expectedDates);
+	if (Boolean(entry.extraFieldNTFS) != expectedFieldNTFS) {
+		throw new Error(expectedFieldNTFS ? "expected an NTFS field" : "unexpected NTFS field");
+	}
+}
+
+async function copyEntry(entry, options = {}, writerOptions = {}) {
+	const { passThrough } = options;
+	const data = await entry.getData(new zip.Uint8ArrayWriter(), { passThrough });
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter(), writerOptions);
+	await zipWriter.add(entry.filename, new zip.Uint8ArrayReader(data), Object.assign({ entry }, options));
+	return readEntry(new zip.Uint8ArrayReader(await zipWriter.close()));
+}
+
+async function readEntry(reader) {
+	const zipReader = new zip.ZipReader(reader);
+	const [entry] = await zipReader.getEntries();
+	await zipReader.close();
+	return entry;
 }
 
 function checkDates(dates, expectedDates) {

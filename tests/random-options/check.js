@@ -190,10 +190,6 @@ function checkCopiedMetadata(entry, copiedEntry, passThrough, options, problems)
 		if (ignoredMetadata.includes(name) || isSame(entry[name], copiedEntry[name])) {
 			continue;
 		}
-		// the NTFS field is written only when there is a creation date or an access date
-		if (name == "lastModDate" && entry.extraFieldNTFS && !copiedEntry.extraFieldNTFS && entry.lastModDate - copiedEntry.lastModDate < 1000) {
-			continue;
-		}
 		problems.add("copy has another value: " + name);
 	}
 	const isUTF8 = ({ rawBitFlag }) => Boolean(rawBitFlag & UTF8_FLAG);

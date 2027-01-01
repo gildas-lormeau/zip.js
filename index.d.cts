@@ -3711,8 +3711,9 @@ export interface ZipWriterConstructorOptions extends WorkerConfiguration {
    * `true` to always store the NTFS extra field, `false` to never store it.
    *
    * By default, the NTFS extra field is stored only when it preserves information the extended timestamp extra field cannot
-   * represent: a last modification date outside its supported range, or explicit {@link ZipWriterConstructorOptions#lastAccessDate}
-   * or {@link ZipWriterConstructorOptions#creationDate} values.
+   * represent: a last modification date outside its supported range, explicit {@link ZipWriterConstructorOptions#lastAccessDate}
+   * or {@link ZipWriterConstructorOptions#creationDate} values, or the milliseconds of the last modification date of a copied
+   * entry (see {@link ZipWriterAddDataOptions#entry}). The milliseconds of any other last modification date are not stored.
    *
    * The field always holds three dates: the last access and creation dates are stored as unset when they are not passed.
    *
@@ -3831,6 +3832,9 @@ export interface ZipWriterConstructorOptions extends WorkerConfiguration {
    * attribute (`0x10`), which is kept when it is set on a folder entry. When omitted, the value is derived from
    * the other options (e.g. the MS-DOS directory attribute for folder entries, Unix default permissions when
    * `msDosCompatible` is `false`).
+   *
+   * The attributes of a directory throw an {@link ERR_INVALID_DIRECTORY_ATTRIBUTES} error on an entry which has data
+   * and is not a directory, whichever option sets them.
    */
   externalFileAttributes?: number;
   /**
@@ -5817,6 +5821,13 @@ export const ERR_INVALID_INTERNAL_FILE_ATTRIBUTES: string;
  * Invalid msdosAttributes error (thrown when the `msdosAttributes` option is not an object with boolean flags)
  */
 export const ERR_INVALID_MSDOS_DATA: string;
+/**
+ * Invalid directory attributes error (thrown when {@link ZipWriterConstructorOptions#externalFileAttributes},
+ * {@link ZipWriterConstructorOptions#unixMode}, {@link ZipWriterConstructorOptions#msdosAttributes} or
+ * {@link ZipWriterConstructorOptions#msdosAttributesRaw} describe a directory while a reader is passed to
+ * {@link ZipWriter#add} and the entry is not a directory: the entry would be read back as a directory)
+ */
+export const ERR_INVALID_DIRECTORY_ATTRIBUTES: string;
 /**
  * Invalid level error (thrown when the `level` option is not an integer in the range 0..9)
  */

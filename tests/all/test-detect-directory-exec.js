@@ -19,12 +19,14 @@ async function test() {
 		{
 			name: "msdos-raw-dir",
 			options: { compressionMethod: 0, msdosAttributesRaw: 0x10 },
+			noData: true,
 			expect: { directory: true, executable: false }
 		},
 		{
 			name: "external-upper-dir",
 			// set upper 16-bit to unix dir type (0o040000) -> shift into upper word
 			options: { compressionMethod: 0, versionMadeBy: (3 << 8), externalFileAttributes: (0o040000 & 0xFFFF) << 16 },
+			noData: true,
 			expect: { directory: true, executable: false }
 		},
 		{
@@ -51,7 +53,7 @@ async function test() {
 			if (c.addArgs) {
 				await zipWriter.add(...c.addArgs);
 			} else {
-				await zipWriter.add("testfile", new zip.Uint8ArrayReader(new Uint8Array([0x41])), c.options);
+				await zipWriter.add("testfile", c.noData ? null : new zip.Uint8ArrayReader(new Uint8Array([0x41])), c.options);
 			}
 			await zipWriter.close();
 			const dataBlob = await blobWriter.getData();
