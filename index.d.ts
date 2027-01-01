@@ -6087,7 +6087,7 @@ export const WARNING_MISMATCHED_DISK_NUMBERS: string;
 /**
  * Warning reason: the end of central directory record and its Zip64 counterpart disagree on a field stored in
  * both, the Zip64 locator does not point to the record that precedes it, or another Zip64 record is hidden in the
- * central directory or in the Zip64 extensible data (see {@link ZipReader#warnings}); the reason of
+ * central directory, in the Zip64 extensible data or in the comment (see {@link ZipReader#warnings}); the reason of
  * {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
  */
 export const WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY: string;

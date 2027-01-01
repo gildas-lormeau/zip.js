@@ -275,7 +275,7 @@ function hideArchive(model, random, pick) {
 	const name = pick(Object.keys(HIDDEN_RECORDS));
 	const records = createHiddenRecords(HIDDEN_RECORDS[name]);
 	const place = pick(["afterDirectory", "extensibleData", "beforeLocator", "afterLocator", "comment", "last entry comment", "locator"]);
-	if (["extensibleData", "beforeLocator", "afterLocator", "locator"].includes(place)) {
+	if (["extensibleData", "beforeLocator", "afterLocator", "locator"].includes(place) || (place == "comment" && random() < .5)) {
 		addZip64(model, random() < .5);
 	}
 	if (place == "locator") {

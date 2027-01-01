@@ -130,6 +130,21 @@ async function checkDisks() {
 		await expectAmbiguous(name + "entries on the disk and extensible data", buildArchive({ zip64: { saturated, diskFilesLength: 0, extensibleData: new Uint8Array(28) } }),
 			[reason, zip.WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA]);
 	}
+	// WinRAR uses the last zip64 record that it finds, wherever it is
+	const zip64Reason = zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY;
+	const signature = uint32(0x06064b50);
+	const otherRecord = concat(signature, new Uint8Array(ZIP64_END_OF_CENTRAL_DIR_LENGTH - 4));
+	for (const saturated of [false, true]) {
+		for (const extensibleData of [otherRecord, concat(new Uint8Array(3), otherRecord, new Uint8Array(40))]) {
+			await expectAmbiguous("record in the extensible data", buildArchive({ zip64: { saturated, extensibleData } }), [zip64Reason, zip.WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA]);
+		}
+		await expectAmbiguous("record in the comment", buildArchive({ comment: concat(encode("text"), otherRecord), zip64: { saturated } }), zip64Reason);
+		// the first bytes of the signature are the length of the comment
+		const comment = new Uint8Array(0x4b50);
+		comment.set(signature.subarray(2));
+		await expectAmbiguous("signature across the comment length", buildArchive({ comment, zip64: { saturated } }), zip64Reason);
+	}
+	await expectAccepted("comment without zip64", buildArchive({ comment: concat(encode("text"), otherRecord) }));
 	// Windows is known to write 0 disks in the archives that need zip64
 	await expectAccepted("zip64, no disk", buildArchive({ zip64: { saturated: true, totalDisks: 0 } }));
 	await expectAmbiguous("redundant zip64, no disk", buildArchive({ zip64: { totalDisks: 0 } }), reason);
