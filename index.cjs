@@ -4904,6 +4904,7 @@ const MAX_SAFE_UINT64 = BigInt(Number.MAX_SAFE_INTEGER);
 const UNSET_NTFS_TIMES = [BigInt(0), BigInt("0x8000000000000000")];
 const MAX_END_OF_CENTRAL_DIR_PROBES = 64;
 const MAX_DEFLATE_EXPANSION_RATIO = 1032;
+const MAX_LOCAL_EXTRA_FIELD_DELTA = 64;
 const CENTRAL_DIRECTORY_UNREACHABLE = 0;
 const CENTRAL_DIRECTORY_PLAUSIBLE = 1;
 const CENTRAL_DIRECTORY_REACHABLE = 2;
@@ -5183,6 +5184,9 @@ class ZipReader {
 		const filenameEncoding = getOptionValue$1(zipReader, options, OPTION_FILENAME_ENCODING);
 		const commentEncoding = getOptionValue$1(zipReader, options, OPTION_COMMENT_ENCODING);
 		const filenames = new Set();
+		const directoryEntries = [];
+		const checkDirectories = checkAmbiguity &&
+			getCheckLocalDirectory(getOptionValue$1(zipReader, options, OPTION_CHECK_LOCAL_DIRECTORY), strictness);
 		let duplicateFilename;
 		let previousEntryPosition = -Infinity;
 		const recoverWrappedFilesLength = !checkAmbiguity && !(zip64EndOfDirectory && requiresZip64);
@@ -5319,7 +5323,7 @@ class ZipReader {
 			if (directory && (fileEntry.uncompressedSize || fileEntry.compressedSize) && !fileEntry.filename.endsWith(DIRECTORY_SIGNATURE)) {
 				reportAmbiguity(checkAmbiguity, warnings, WARNING_DIRECTORY_WITH_DATA, filename);
 			}
-			if (languageEncodingFlag && isMismatchedUnicodePath(fileEntry)) {
+			if (hasOtherUnicodePath(fileEntry, fileEntry)) {
 				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_UNICODE_PATH, filename);
 			}
 			const executable = !symlink && !directory && Boolean(unixExternalUpper & FILE_ATTR_UNIX_EXECUTABLE_MASK);
@@ -5334,6 +5338,9 @@ class ZipReader {
 				directory,
 				zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES && !fileEntry.bitFlag.strongEncryption
 			});
+			if (directory && checkDirectories) {
+				directoryEntries.push(fileEntry);
+			}
 			const entry = new Entry(fileEntry);
 			if (fileEntry.zip64ExtraFieldMissing) {
 				zipReader.entriesMissingZip64ExtraField.add(entry);
@@ -5410,6 +5417,10 @@ class ZipReader {
 		}
 		if (prependedCentralDirectory) {
 			addWarning(warnings, WARNING_PREPENDED_CENTRAL_DIRECTORY);
+		}
+		for (const directoryEntry of directoryEntries) {
+			await readLocalHeader(directoryEntry, {}, {}, directoryEntry.filenameLength + directoryEntry.extraFieldLength + MAX_LOCAL_EXTRA_FIELD_DELTA);
+			throwIfAborted(signal);
 		}
 		if (extractPrependedData) {
 			zipReader.prependedData = startOffset > splitZipSignatureLength ?
@@ -5881,7 +5892,7 @@ function getDirectoryEncryptionInfo(rawExtensibleData) {
 	return directoryEncryptionInfo;
 }
 
-async function readLocalHeader(zipEntry, fileEntry, options) {
+async function readLocalHeader(zipEntry, fileEntry, options, trailingDataLength = 0) {
 	if (zipEntry.zip64ExtraFieldMissing) {
 		throw new Error(ERR_EXTRAFIELD_ZIP64_NOT_FOUND);
 	}
@@ -5889,7 +5900,7 @@ async function readLocalHeader(zipEntry, fileEntry, options) {
 	const localDirectory = fileEntry.localDirectory = {};
 	const warnings = fileEntry.warnings = [];
 	const localHeaderOffset = getDiskOffset$1(reader, diskNumberStart) + offset;
-	const dataArray = await readUint8Array(reader, localHeaderOffset, HEADER_SIZE);
+	const dataArray = await readUint8Array(reader, localHeaderOffset, HEADER_SIZE + trailingDataLength);
 	const dataView = getDataView(dataArray);
 	if (dataArray.length < HEADER_SIZE || getUint32$1(dataView, 0) != LOCAL_FILE_HEADER_SIGNATURE) {
 		throw new Error(ERR_LOCAL_FILE_HEADER_NOT_FOUND);
@@ -5908,7 +5919,10 @@ async function readLocalHeader(zipEntry, fileEntry, options) {
 		checkLocalFilenameOption === UNDEFINED_VALUE ? checkLocalDirectoryOption : checkLocalFilenameOption, entryStrictness);
 	let rawLocalFilename = EMPTY_UINT8_ARRAY;
 	if (checkLocalFilename && (filenameLength || extraFieldLength)) {
-		const trailingDataArray = await readUint8Array(reader, localHeaderOffset + HEADER_SIZE, filenameLength + extraFieldLength);
+		const headerLength = HEADER_SIZE + filenameLength + extraFieldLength;
+		const trailingDataArray = dataArray.length >= headerLength ?
+			dataArray.subarray(HEADER_SIZE, headerLength) :
+			await readUint8Array(reader, localHeaderOffset + HEADER_SIZE, filenameLength + extraFieldLength);
 		rawLocalFilename = trailingDataArray.subarray(0, filenameLength);
 		localDirectory.rawExtraField = trailingDataArray.subarray(filenameLength);
 	} else {
@@ -6120,10 +6134,26 @@ function matchesUnicodeFieldCrc32(extraFieldView, rawValue) {
 	return getUint32$1(extraFieldView, 1) == getUint32$1(computedCrc32View, 0);
 }
 
-function isMismatchedUnicodePath({ extraFieldUnicodePath, rawFilename }) {
-	return Boolean(extraFieldUnicodePath) && extraFieldUnicodePath.version == 1 &&
-		matchesUnicodeFieldCrc32(getDataView(extraFieldUnicodePath.data), rawFilename) &&
-		!equalBytes(extraFieldUnicodePath.data.subarray(5), rawFilename);
+function hasOtherUnicodePath({ extraFieldUnicodePath: lastExtraField, rawExtraField }, { extraFieldUnicodePath, rawFilename }) {
+	if (!lastExtraField) {
+		return false;
+	}
+	const rawSelectedFilename = extraFieldUnicodePath && extraFieldUnicodePath.valid ? extraFieldUnicodePath.data.subarray(5) : rawFilename;
+	const rawExtraFieldView = getDataView(rawExtraField);
+	let offset = 0;
+	while (offset + 4 <= rawExtraField.length) {
+		const dataOffset = offset + 4;
+		const endOffset = dataOffset + getUint16$1(rawExtraFieldView, offset + 2);
+		if (getUint16$1(rawExtraFieldView, offset) == EXTRAFIELD_TYPE_UNICODE_PATH) {
+			const data = rawExtraField.subarray(dataOffset, endOffset);
+			if (data.length >= 5 && matchesUnicodeFieldCrc32(getDataView(data), rawFilename) &&
+				!equalBytes(data.subarray(5), rawSelectedFilename)) {
+				return true;
+			}
+		}
+		offset = endOffset;
+	}
+	return false;
 }
 
 function equalBytes(array, otherArray) {
@@ -6630,7 +6660,7 @@ function validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, chec
 	const maskedLocalDirectory = zipEntry.decryptedDirectory &&
 		(localDirectory.rawBitFlag & BITFLAG_MASKED_LOCAL_HEADERS) == BITFLAG_MASKED_LOCAL_HEADERS;
 	if (checkLocalFilename && !maskedLocalDirectory &&
-		!equalBytes(rawLocalFilename, rawFilename)) {
+		(!equalBytes(rawLocalFilename, rawFilename) || hasOtherUnicodePath(localDirectory, zipEntry))) {
 		reportAmbiguity(reject, warnings, WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME);
 	}
 	if ((localDirectory.rawBitFlag & BITFLAG_AMBIGUITY_MASK) != (zipEntry.rawBitFlag & BITFLAG_AMBIGUITY_MASK)) {

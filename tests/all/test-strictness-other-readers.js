@@ -20,6 +20,7 @@ async function test() {
 	try {
 		await checkComments();
 		await checkDirectories();
+		await checkLocalHeaders();
 		await checkUnicodePaths();
 		await checkDisks();
 	} finally {
@@ -55,6 +56,46 @@ async function checkDirectories() {
 	await expectAccepted("no data", buildArchive({ text: "", externalFileAttributes: 0x10 }), directory);
 }
 
+// bsdtar reads the local headers. The ones of the files are checked when their data is read, and the directories
+// have no data to read.
+async function checkLocalHeaders() {
+	const reason = zip.WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME;
+	const expected = { filename: "dir/", directory: true };
+	const directory = { filename: "dir/", text: "" };
+	const otherDirectory = buildArchive({ ...directory, localFilename: "file.txt" });
+	await expectAccepted("directory", buildArchive(directory), expected);
+	await expectAccepted("longer local extra field", buildArchive({ ...directory, localExtraField: concat(uint16(0x9999), uint16(500), new Uint8Array(500)) }), expected);
+	await expectRejected("local name of a directory", otherDirectory, reason);
+	await expectRejected("local data of a directory", buildArchive({ ...directory, localText: TEXT }), zip.WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES);
+	await expectRejected("local unicode path of a directory", buildArchive({ ...directory, localExtraField: unicodePath("dir/", "other.txt") }), reason);
+	for (const options of [{ strictness: "strict", checkLocalDirectory: false }, { strictness: "balanced" }, { strictness: "tolerant" }]) {
+		const { entries, warnings } = await read(otherDirectory, options);
+		checkEntry("unchecked directory", JSON.stringify(options), entries, expected);
+		if (warnings.length) {
+			throw new Error("unexpected warning " + JSON.stringify(warnings));
+		}
+	}
+	const readsLength = await countReads(buildArchive(directory), { strictness: "strict" });
+	const uncheckedReadsLength = await countReads(buildArchive(directory), { strictness: "strict", checkLocalDirectory: false });
+	if (readsLength != uncheckedReadsLength + 1) {
+		throw new Error("the check of a directory should cost one read: " + readsLength + ", " + uncheckedReadsLength);
+	}
+}
+
+async function countReads(array, options) {
+	const reader = new zip.Uint8ArrayReader(array);
+	const { readUint8Array } = reader;
+	let readsLength = 0;
+	reader.readUint8Array = function (...args) {
+		readsLength++;
+		return readUint8Array.apply(this, args);
+	};
+	const zipReader = new zip.ZipReader(reader, options);
+	await zipReader.getEntries();
+	await zipReader.close();
+	return readsLength;
+}
+
 async function checkUnicodePaths() {
 	const { WARNING_MISMATCHED_UNICODE_PATH } = zip;
 	const filename = "file.txt";
@@ -64,6 +105,17 @@ async function checkUnicodePaths() {
 	await expectAccepted("obsolete field", buildArchive({ bitFlag: UTF8_FLAG, extraField: unicodePath("previous.txt", "other.txt") }));
 	// without the UTF-8 flag, the field is the way to store a Unicode name
 	await expectAccepted("no flag", buildArchive({ extraField: unicodePath(filename, "other.txt") }), { filename: "other.txt" });
+	await expectAccepted("repeated field", buildArchive({ extraField: concat(unicodePath(filename, "other.txt"), unicodePath(filename, "other.txt")) }), { filename: "other.txt" });
+	// the readers do not use the same field
+	const otherFields = concat(unicodePath(filename, "first.txt"), unicodePath(filename, "last.txt"));
+	await expectAmbiguous("two names", buildArchive({ extraField: otherFields }), WARNING_MISMATCHED_UNICODE_PATH, { filename: "last.txt" });
+	// zip.js does not use a field of an unknown version, but bsdtar does
+	const unknownField = unicodePath(filename, "last.txt");
+	unknownField[4] = 2;
+	await expectAmbiguous("only an unknown version", buildArchive({ extraField: unknownField }), WARNING_MISMATCHED_UNICODE_PATH);
+	await expectAmbiguous("unknown version", buildArchive({ extraField: concat(unicodePath(filename, "first.txt"), unknownField) }), WARNING_MISMATCHED_UNICODE_PATH);
+	await expectRejected("local field", buildArchive({ localExtraField: unicodePath(filename, "other.txt") }), zip.WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME, true);
+	await expectRejected("local flagged field", buildArchive({ bitFlag: UTF8_FLAG, localExtraField: unicodePath(filename, "other.txt") }), zip.WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME, true);
 }
 
 async function checkDisks() {
@@ -89,7 +141,7 @@ async function checkDisks() {
 
 async function expectAccepted(name, array, expected = {}) {
 	for (const strictness of ["strict", "balanced", "tolerant"]) {
-		const { entries, warnings } = await read(array, strictness);
+		const { entries, warnings } = await read(array, { strictness });
 		checkEntry(name, strictness, entries, expected);
 		if (warnings.length) {
 			throw new Error(name + " (" + strictness + "): unexpected warning " + JSON.stringify(warnings));
@@ -97,19 +149,26 @@ async function expectAccepted(name, array, expected = {}) {
 	}
 }
 
-async function expectAmbiguous(name, array, expectedReasons, expected = {}) {
-	const [expectedReason, ...otherReasons] = [].concat(expectedReasons);
+async function expectRejected(name, array, expectedReason, readData) {
 	let error;
 	try {
-		await read(array, "strict");
+		const { entries } = await read(array, { strictness: "strict" });
+		if (readData) {
+			await entries[0].getData(new zip.Uint8ArrayWriter());
+		}
 	} catch (caughtError) {
 		error = caughtError;
 	}
 	if (!error || error.message != zip.ERR_AMBIGUOUS_ARCHIVE || error.reason != expectedReason) {
 		throw new Error(name + ": expected " + expectedReason + ", got " + (error && (error.reason || error.message)));
 	}
+}
+
+async function expectAmbiguous(name, array, expectedReasons, expected = {}) {
+	const [expectedReason, ...otherReasons] = [].concat(expectedReasons);
+	await expectRejected(name, array, expectedReason);
 	for (const strictness of ["balanced", "tolerant"]) {
-		const { entries, warnings } = await read(array, strictness);
+		const { entries, warnings } = await read(array, { strictness });
 		checkEntry(name, strictness, entries, expected);
 		if (warnings.map(({ reason }) => reason).sort().join() != [expectedReason, ...otherReasons].sort().join()) {
 			throw new Error(name + " (" + strictness + "): expected a warning, got " + JSON.stringify(warnings));
@@ -123,8 +182,8 @@ function checkEntry(name, strictness, entries, { filename = "file.txt", director
 	}
 }
 
-async function read(array, strictness) {
-	const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(array), { strictness });
+async function read(array, options) {
+	const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(array), options);
 	try {
 		const entries = await zipReader.getEntries();
 		return { entries, warnings: zipReader.warnings };
@@ -135,13 +194,16 @@ async function read(array, strictness) {
 
 // builds an archive holding one stored entry
 function buildArchive({ filename = "file.txt", text = TEXT, uncompressedSize = text.length, bitFlag = 0, versionMadeBy = 20, externalFileAttributes = 0,
-	extraField = new Uint8Array(0), comment = new Uint8Array(0), commentLength = comment.length, directoryDisk = 0, diskFilesLength = 1, zip64 }) {
+	extraField = new Uint8Array(0), localFilename = filename, localText = text, localExtraField = extraField, comment = new Uint8Array(0), commentLength = comment.length, directoryDisk = 0, diskFilesLength = 1, zip64 }) {
 	const rawFilename = encode(filename);
 	const data = encode(text);
-	const commonHeader = concat(uint16(20), uint16(bitFlag), uint16(0), uint32(0x5A215A21), uint32(crc32(data)),
-		uint32(data.length), uint32(uncompressedSize), uint16(rawFilename.length), uint16(extraField.length));
-	const localData = concat(uint32(0x04034b50), commonHeader, rawFilename, extraField, data);
-	const directory = concat(uint32(0x02014b50), uint16(versionMadeBy), commonHeader, uint16(0), uint16(0), uint16(0),
+	const rawLocalFilename = encode(localFilename);
+	const localFileData = encode(localText);
+	const getCommonHeader = (data, uncompressedSize, rawFilename, extraField) => concat(uint16(20), uint16(bitFlag), uint16(0), uint32(0x5A215A21),
+		uint32(crc32(data)), uint32(data.length), uint32(uncompressedSize), uint16(rawFilename.length), uint16(extraField.length));
+	const localData = concat(uint32(0x04034b50), getCommonHeader(localFileData, localText == text ? uncompressedSize : localText.length, rawLocalFilename, localExtraField),
+		rawLocalFilename, localExtraField, localFileData);
+	const directory = concat(uint32(0x02014b50), uint16(versionMadeBy), getCommonHeader(data, uncompressedSize, rawFilename, extraField), uint16(0), uint16(0), uint16(0),
 		uint32(externalFileAttributes), uint32(0), rawFilename, extraField);
 	let zip64Records = new Uint8Array(0);
 	if (zip64) {

@@ -26,8 +26,11 @@ in the comment, a comment longer than the file, disk numbers of a split zip file
 directories holding data without a name ending with `/`, a UTF-8 filename disagreeing with its Unicode Path
 extra field, and duplicate filenames. Filenames are compared exactly, after
 [GetEntriesOptions#normalizeFilename](GetEntriesOptions.md#normalizefilename): two names differing only by letter case or by Unicode normalization
-form are distinct entries, even though they collide on a case-insensitive or normalizing filesystem. When reading the content of an entry, it also validates the local file header against
-the central directory record (see [ZipReaderOptions#checkAmbiguity](ZipReaderOptions.md#checkambiguity)).
+form are distinct entries, even though they collide on a case-insensitive or normalizing filesystem. The local
+file headers of the directories are validated as well, which costs one read per directory, unless
+[ZipReaderOptions#checkLocalDirectory](ZipReaderOptions.md#checklocaldirectory) is set to `false`. When reading the content of an entry, it also
+validates the local file header against the central directory record (see
+[ZipReaderOptions#checkAmbiguity](ZipReaderOptions.md#checkambiguity)).
 
 This is the boolean form of [GetEntriesOptions#strictness](#strictness): `true` means `"strict"` and `false` means
 any value but `"strict"`. When both options are set, the value passed to [ZipReader#getEntries](../classes/ZipReader.md#getentries) takes

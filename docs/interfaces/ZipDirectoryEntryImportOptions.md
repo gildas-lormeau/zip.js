@@ -95,7 +95,9 @@ false
 
 `true` to reject the entry with an [ERR\_AMBIGUOUS\_ARCHIVE](../variables/ERR_AMBIGUOUS_ARCHIVE.md) error when its local file header
 disagrees with its central directory record while calling [FileEntry#getData](FileEntry.md#getdata), `false` to deposit
-the differences on [EntryMetaData#warnings](EntryMetaData.md#warnings) instead. This is the entry-level half of
+the differences on [EntryMetaData#warnings](EntryMetaData.md#warnings) instead. When [ZipReaderOptions#strictness](ZipReaderOptions.md#strictness) is
+`"strict"`, `false` also prevents [ZipReader#getEntries](../classes/ZipReader.md#getentries) from reading the local file headers of the
+directories. This is the entry-level half of
 [ZipReaderOptions#checkAmbiguity](ZipReaderOptions.md#checkambiguity), exposed on its own so it can be enabled without the archive-level
 checks and disabled without giving up the rest of [ZipReaderOptions#strictness](ZipReaderOptions.md#strictness). It is the only way to
 validate the local file headers of a self-extracting archive, since

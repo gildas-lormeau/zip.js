@@ -18,13 +18,6 @@ const KNOWN_DIFFERENCES = [
 	{ mutations: [/unicode path/, /(flag bit 11|bitFlag=)/] },
 	// zip.js detects the UTF-8 names that are not flagged
 	{ mutations: [/filename: (decomposed|BOM)/, /(flag bit 11|bitFlag=)/] },
-	// only one field is used when there are several ones, and not the same one
-	{ mutations: [/unicode path/, /unicode path/] },
-	// bsdtar reads the field of the local header and ignores its version
-	{ reader: "bsdtar", mutations: [/unicode path/] },
-	// bsdtar uses the name of the local header, which zip.js does not read for the directories
-	{ reader: "bsdtar", mutations: [/^central filename: directory/] },
-	{ reader: "bsdtar", mutations: [/^directory/, /^(local|central) filename/] },
 	// Windows is known to write 0 disks, and bsdtar reads the local headers instead of the directory in this case
 	{ reader: "bsdtar", mutations: [/^locator disksLength=0$/] },
 	// bsdtar lists the names in a displayable form

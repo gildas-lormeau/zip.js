@@ -1766,8 +1766,11 @@ export interface GetEntriesOptions {
    * directories holding data without a name ending with `/`, a UTF-8 filename disagreeing with its Unicode Path
    * extra field, and duplicate filenames. Filenames are compared exactly, after
    * {@link GetEntriesOptions#normalizeFilename}: two names differing only by letter case or by Unicode normalization
-   * form are distinct entries, even though they collide on a case-insensitive or normalizing filesystem. When reading the content of an entry, it also validates the local file header against
-   * the central directory record (see {@link ZipReaderOptions#checkAmbiguity}).
+   * form are distinct entries, even though they collide on a case-insensitive or normalizing filesystem. The local
+   * file headers of the directories are validated as well, which costs one read per directory, unless
+   * {@link ZipReaderOptions#checkLocalDirectory} is set to `false`. When reading the content of an entry, it also
+   * validates the local file header against the central directory record (see
+   * {@link ZipReaderOptions#checkAmbiguity}).
    *
    * This is the boolean form of {@link GetEntriesOptions#strictness}: `true` means `"strict"` and `false` means
    * any value but `"strict"`. When both options are set, the value passed to {@link ZipReader#getEntries} takes
@@ -1962,7 +1965,9 @@ export interface ZipReaderOptions {
   /**
    * `true` to reject the entry with an {@link ERR_AMBIGUOUS_ARCHIVE} error when its local file header
    * disagrees with its central directory record while calling {@link FileEntry#getData}, `false` to deposit
-   * the differences on {@link EntryMetaData#warnings} instead. This is the entry-level half of
+   * the differences on {@link EntryMetaData#warnings} instead. When {@link ZipReaderOptions#strictness} is
+   * `"strict"`, `false` also prevents {@link ZipReader#getEntries} from reading the local file headers of the
+   * directories. This is the entry-level half of
    * {@link ZipReaderOptions#checkAmbiguity}, exposed on its own so it can be enabled without the archive-level
    * checks and disabled without giving up the rest of {@link ZipReaderOptions#strictness}. It is the only way to
    * validate the local file headers of a self-extracting archive, since
@@ -6066,8 +6071,9 @@ export const WARNING_TRUNCATED_COMMENT: string;
  */
 export const WARNING_DIRECTORY_WITH_DATA: string;
 /**
- * Warning reason: the filename of an entry is flagged as UTF-8 and its Unicode Path extra field holds another
- * name (see {@link ZipReader#warnings}). The field is ignored, but another reader may use it; the reason of
+ * Warning reason: an entry has a Unicode Path extra field holding another name than the one that is read, either
+ * because the filename is flagged as UTF-8, there are several fields, or its version is unknown (see
+ * {@link ZipReader#warnings}). The field is ignored, but another reader may use it; the reason of
  * {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
  */
 export const WARNING_MISMATCHED_UNICODE_PATH: string;
@@ -6098,7 +6104,8 @@ export const WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY: string;
  */
 export const WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY: string;
 /**
- * Warning reason: the filename of the local file header contradicts the central directory; the reason of
+ * Warning reason: the filename of the local file header, or its Unicode Path extra field, contradicts the central
+ * directory; the reason of
  * {@link ERR_AMBIGUOUS_ARCHIVE} when {@link ZipReaderOptions#checkLocalDirectory} is enabled, and deposited on
  * {@link EntryMetaData#warnings} when {@link ZipReaderOptions#checkLocalFilename} is enabled while
  * {@link ZipReaderOptions#checkLocalDirectory} is disabled

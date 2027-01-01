@@ -8,6 +8,7 @@
 
 > `const` **WARNING\_MISMATCHED\_UNICODE\_PATH**: `string`
 
-Warning reason: the filename of an entry is flagged as UTF-8 and its Unicode Path extra field holds another
-name (see [ZipReader#warnings](../classes/ZipReader.md#warnings)). The field is ignored, but another reader may use it; the reason of
+Warning reason: an entry has a Unicode Path extra field holding another name than the one that is read, either
+because the filename is flagged as UTF-8, there are several fields, or its version is unknown (see
+[ZipReader#warnings](../classes/ZipReader.md#warnings)). The field is ignored, but another reader may use it; the reason of
 [ERR\_AMBIGUOUS\_ARCHIVE](ERR_AMBIGUOUS_ARCHIVE.md) under `strictness: "strict"`
