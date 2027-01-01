@@ -9449,7 +9449,7 @@
 	 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 	 */
 
-	const VERSION = "2.37.0";
+	const VERSION = "2.38.0";
 
 	/*
 	 Copyright (c) 2025 Gildas Lormeau. All rights reserved.
