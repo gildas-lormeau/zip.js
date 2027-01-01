@@ -15,9 +15,16 @@
 (see <a href="../interfaces/ZipReaderOptions.html#checkoverlappingentry" class="tsd-kind-property">ZipReaderOptions#checkOverlappingEntry</a>), contradict the central directory
 (see <a href="../interfaces/EntryMetaData.html#warnings" class="tsd-kind-property">EntryMetaData#warnings</a>); the reason of <a href="ERR_AMBIGUOUS_ARCHIVE.html" class="tsd-kind-variable">ERR_AMBIGUOUS_ARCHIVE</a> when
 <a href="../interfaces/ZipReaderOptions.html#checklocaldirectory" class="tsd-kind-property">ZipReaderOptions#checkLocalDirectory</a> is enabled</p>
-</div><aside class="tsd-sources">
+</div>
+<div class="tsd-comment tsd-typography">
+<div class="tsd-tag-remarks">
+<h4 class="tsd-anchor-link" id="remarks">Remarks<a href="#remarks" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>Two cases are rejected only when <a href="../interfaces/ZipReaderOptions.html#strictness" class="tsd-kind-property">ZipReaderOptions#strictness</a> is <code>&quot;strict&quot;</code>, and are reported as
+warnings otherwise: all these values are 0 in the local file header of an entry without a data descriptor, or one of
+them is neither 0, nor <code>0xFFFFFFFF</code>, nor the value of the central directory in the local file header of an entry with
+a data descriptor.</p>
+</div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/5743e283c0866fdc8b9a6944dd1b93ad96fdc98d/index.d.ts#L6144">index.d.ts:6144</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f849813ecbc7c221f3485f8c346729ac289b73af/index.d.ts#L6151">index.d.ts:6151</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
