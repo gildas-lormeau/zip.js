@@ -66,6 +66,8 @@
 		],
 		"xspf+xml": "xspf",
 		"zip": "zip",
+		"wasm": "wasm",
+		"toml": "toml",
 		"vnd.android.package-archive": "apk",
 		"vnd.cinderella": "cdy",
 		"vnd.google-earth.kml+xml": "kml",
@@ -1166,6 +1168,7 @@
 			"jfif-tbnl",
 			"jif"
 		],
+		"jxl": "jxl",
 		"pcx": "pcx",
 		"png": "png",
 		"svg+xml": [
@@ -1306,6 +1309,8 @@
 			"x3db",
 			"x3dbz"
 		],
+		"gltf-binary": "glb",
+		"gltf+json": "gltf",
 		"vnd.collada+xml": "dae",
 		"vnd.dwf": "dwf",
 		"vnd.gdl": "gdl",
@@ -1451,7 +1456,11 @@
 		"x-sfv": "sfv",
 		"x-uuencode": "uu",
 		"webviewhtml": "htt",
-		"javascript": "js",
+		"javascript": [
+			"js",
+			"mjs",
+			"cjs"
+		],
 		"json": "json",
 		"markdown": [
 			"md",
