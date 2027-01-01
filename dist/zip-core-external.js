@@ -5021,6 +5021,9 @@ class ZipReader {
 					throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
 				}
 				zip64EndOfDirectory = true;
+				if (directoryDataOffset + 12 + getBigUint64(endOfDirectoryView, 4) != endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+				}
 				zip64EndOfDirectoryVersion2 = getBigUint64(endOfDirectoryView, 4) > ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12;
 				if (zip64EndOfDirectoryVersion2) {
 					const extensibleDataLength = Math.min(
@@ -5074,7 +5077,7 @@ class ZipReader {
 		let directoryView = getDataView(directoryArray);
 		if (directoryDataLength) {
 			let expectedDirectoryDataOffset = centralDirectoryEndOffset - directoryDataLength;
-			if (directoryDataOffset != expectedDirectoryDataOffset && diskNumber == lastDiskNumber) {
+			if (directoryDataOffset != expectedDirectoryDataOffset) {
 				const storedPointsAtDirectory = directoryArray.length >= 4 && (
 					getUint32$1(directoryView, offset) == CENTRAL_FILE_HEADER_SIGNATURE ||
 					Boolean(directoryEncryptionInfo && directoryEncryptionInfo.compressedSize) ||
@@ -5120,12 +5123,12 @@ class ZipReader {
 			if (directoryArray.length < 4) {
 				throw new Error(ERR_BAD_FORMAT);
 			}
-		} else if (!filesLength && directoryDataOffset < centralDirectoryEndOffset && diskNumber == lastDiskNumber) {
+		} else if (!filesLength && directoryDataOffset < centralDirectoryEndOffset) {
 			prependedDataLength += centralDirectoryEndOffset - directoryDataOffset;
 			directoryDataOffset = centralDirectoryEndOffset;
 		}
 		const expectedDirectoryDataLength = centralDirectoryEndOffset - directoryDataOffset;
-		if (directoryDataLength != expectedDirectoryDataLength && expectedDirectoryDataLength >= 0 && diskNumber == lastDiskNumber) {
+		if (directoryDataLength != expectedDirectoryDataLength && expectedDirectoryDataLength >= 0) {
 			directoryDataLength = expectedDirectoryDataLength;
 			directoryArray = await readUint8Array(reader, directoryDataOffset, directoryDataLength);
 			directoryView = getDataView(directoryArray);

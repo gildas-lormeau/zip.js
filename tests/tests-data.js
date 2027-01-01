@@ -288,6 +288,7 @@ export default ([
 	{ title: "Split zip file (raw volumes)", script: "./test-split-raw-volumes.js" },
 	{ title: "Split zip file (stream disks)", script: "./test-split-zip-streams.js" },
 	{ title: "Split zip file (strictness)", script: "./test-split-zip-strictness.js" },
+	{ title: "Strictness (position of the central directory)", script: "./test-strictness-directory-position.js" },
 	{ title: "Golden output", script: "./test-golden-output.js" },
 	{ title: "Store", script: "./test-store.js" },
 	{ title: "Streams", script: "./test-streams.js" },
