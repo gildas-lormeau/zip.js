@@ -14,6 +14,9 @@ checks a workflow already enforces, the others rely on the reviewer.
   `index.d.cts`, and `npm run build-doc-markdown`, which regenerates `docs/`. CI ("Verify build
   output is up to date", "Verify markdown doc is up to date"). The local tests do not see a stale
   `index.d.cts`.
+- **`README.md` changes.** Run `npm run build-doc-markdown`: `docs/README.md` is a copy of it. Use full
+  GitHub URLs in its links, or the linked files are copied into `docs/_media/`. CI ("Verify markdown
+  doc is up to date").
 
 ## Workers
 

@@ -248,7 +248,7 @@ See https://github.com/gildas-lormeau/zip.js/tree/master/tests/all
 
 # Reading untrusted zip files
 
-See the [security guide](SECURITY-GUIDE.md) for the checks performed by each API and a [tested example of application limits](tests/all/test-reader-limits.js).
+See the [security guide](https://github.com/gildas-lormeau/zip.js/blob/master/SECURITY-GUIDE.md) for the checks performed by each API and a [tested example of application limits](https://github.com/gildas-lormeau/zip.js/blob/master/tests/all/test-reader-limits.js).
 
 The sizes declared in a zip file are not verified before the entry is read. A crafted entry can declare a large `uncompressedSize`, and valid deflate data can expand up to 1032 times its compressed size. Before extracting entries from an untrusted source, check `entry.uncompressedSize` and the sum of the `uncompressedSize` values of all the entries against the limits your application accepts, and avoid extracting all the entries concurrently. `Uint8ArrayWriter` allocates its buffer from the declared size, up to 1032 times `entry.compressedSize`, so this check matters most when the content is read into memory. Writers which deliver the content progressively, e.g. `BlobWriter` or a `WritableStream`, grow with the data actually produced.
 
