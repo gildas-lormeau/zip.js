@@ -39,6 +39,12 @@ checks a workflow already enforces, the others rely on the reviewer.
   `deno run -A tests/other-readers/run.js --count=200000` before pushing. CI runs a smaller number of
   zip files.
 
+## Writer
+
+- **An option is added to `ZipWriter`, or the way it writes the records changes.** Add the option to
+  `tests/random-options/generate.js`, and run `deno run -A tests/random-options/run.js --count=9000`
+  before pushing. CI runs a smaller number of zip files.
+
 ## Library code
 
 - **A timer or a wait is added** (`setTimeout`, a message channel hop, "wait until idle"). Not in
