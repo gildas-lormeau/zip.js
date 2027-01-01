@@ -15,4 +15,4 @@ empty file, so the password cannot be verified and the entry is read as an empty
 
 ## Remarks
 
-zip.js wrote empty encrypted entries this way before the version 2.28.0.
+zip.js wrote the empty encrypted entries stored without compression this way before the version 2.28.0.

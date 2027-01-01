@@ -6157,7 +6157,7 @@ export const WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES: string;
  * (see {@link EntryMetaData#warnings}); the reason of {@link ERR_AMBIGUOUS_ARCHIVE} when
  * {@link ZipReaderOptions#strictness} is `"strict"`
  *
- * @remarks zip.js wrote empty encrypted entries this way before the version 2.28.0.
+ * @remarks zip.js wrote the empty encrypted entries stored without compression this way before the version 2.28.0.
  */
 export const WARNING_MISSING_ENCRYPTION_HEADER: string;
 /**
