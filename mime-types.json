@@ -18,6 +18,7 @@
 		"java-archive": "jar",
 		"java-serialized-object": "ser",
 		"java-vm": "class",
+		"json": "json",
 		"m3g": "m3g",
 		"mac-binhex40": "hqx",
 		"mathematica": [
@@ -533,6 +534,7 @@
 		"vnd.fuzzysheet": "fzs",
 		"vnd.genomatix.tuxedo": "txd",
 		"vnd.geogebra.file": "ggb",
+		"vnd.geogebra.slides": "ggs",
 		"vnd.geogebra.tool": "ggt",
 		"vnd.geometry-explorer": [
 			"gex",
@@ -850,10 +852,6 @@
 		"x-font-linux-psf": "psf",
 		"x-font-pcf": "pcf",
 		"x-font-snf": "snf",
-		"x-font-ttf": [
-			"ttf",
-			"ttc"
-		],
 		"x-font-type1": [
 			"pfa",
 			"pfb",
@@ -967,7 +965,6 @@
 			"deb",
 			"udeb"
 		],
-		"vnd.hzn-3d-crossword": "x3d",
 		"vnd.sqlite3": [
 			"db",
 			"sqlite",
@@ -1011,7 +1008,7 @@
 			"mpga",
 			"mpega",
 			"mp3",
-			"m4a",
+			"mp2",
 			"mp2a",
 			"m2a",
 			"m3a"
@@ -1031,7 +1028,10 @@
 		"x-realaudio": "ra",
 		"x-sd2": "sd2",
 		"adpcm": "adp",
-		"mp4": "mp4a",
+		"mp4": [
+			"m4a",
+			"mp4a"
+		],
 		"s3m": "s3m",
 		"silk": "sil",
 		"vnd.dece.audio": [
@@ -1153,7 +1153,9 @@
 		"x-xyz": "xyz"
 	},
 	"font": {
+		"collection": "ttc",
 		"otf": "otf",
+		"ttf": "ttf",
 		"woff": "woff",
 		"woff2": "woff2"
 	},
@@ -1248,10 +1250,10 @@
 			"avif",
 			"avifs"
 		],
-		"heic": [
-			"heif",
-			"heic"
-		],
+		"heic": "heic",
+		"heic-sequence": "heics",
+		"heif": "heif",
+		"heif-sequence": "heifs",
 		"pjpeg": [
 			"pjpg"
 		],
@@ -1304,7 +1306,10 @@
 			"x3dv",
 			"x3dvz"
 		],
-		"x3d+xml": "x3dz",
+		"x3d+xml": [
+			"x3d",
+			"x3dz"
+		],
 		"x3d+binary": [
 			"x3db",
 			"x3dbz"
@@ -1461,7 +1466,6 @@
 			"mjs",
 			"cjs"
 		],
-		"json": "json",
 		"markdown": [
 			"md",
 			"markdown",
@@ -1487,7 +1491,6 @@
 			"mpe",
 			"m1v",
 			"m2v",
-			"mp2",
 			"mpa",
 			"mpv2"
 		],
@@ -1574,7 +1577,11 @@
 		"x-m4v": "m4v",
 		"x-ms-vob": "vob",
 		"x-smv": "smv",
-		"mp2t": "ts"
+		"mp2t": [
+			"ts",
+			"m2t",
+			"m2ts"
+		]
 	},
 	"x-conference": {
 		"x-cooltalk": "ice"
