@@ -1927,7 +1927,8 @@ export interface ZipReaderOptions {
    * directory record.
    *
    * - `"strict"`: compare the filename, the general purpose bit flag, the compression method, the CRC-32
-   * checksum and the sizes, and throw an {@link ERR_AMBIGUOUS_ARCHIVE} error on any difference.
+   * checksum and the sizes, and throw an {@link ERR_AMBIGUOUS_ARCHIVE} error on any difference. Also throw it
+   * when an encrypted entry to decrypt holds no data (see {@link WARNING_MISSING_ENCRYPTION_HEADER}).
    * - `"balanced"`: compare everything except the filename, and throw on any difference.
    * - `"tolerant"`: compare everything except the filename, and deposit the differences on
    * {@link EntryMetaData#warnings} instead of throwing.
@@ -2907,7 +2908,8 @@ export interface EntryMetaData {
    * {@link ZipReaderOptions#checkLocalFilename} is enabled on its own, since disabling
    * {@link ZipReaderOptions#checkLocalDirectory} leaves the filename out of the comparison.
    * {@link WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES} is also deposited when the check is enabled, in the
-   * two cases that only {@link ZipReaderOptions#strictness} set to `"strict"` rejects. The archive-level
+   * two cases that only {@link ZipReaderOptions#strictness} set to `"strict"` rejects, and so is
+   * {@link WARNING_MISSING_ENCRYPTION_HEADER} when an encrypted entry holds no data. The archive-level
    * warnings are deposited on {@link ZipReader#warnings} instead.
    */
   warnings?: ArchiveWarning[];
@@ -5669,7 +5671,7 @@ export const ERR_ENTRY_DATA_OUT_OF_BOUNDS: string;
  * `"prepended data"`, `"trailing central directory data"`, `"multiple end of central directory records"`,
  * `"mismatched central directory offset"`, `"mismatched zip64 end of central directory record"`,
  * `"duplicate filename"`, `"truncated comment"`, `"directory with data"`, `"mismatched unicode path"`,
- * `"mismatched disk numbers"`, or, when
+ * `"mismatched disk numbers"`, `"missing encryption header"`, or, when
  * {@link ZipReaderOptions#checkLocalDirectory} compares the local header of an entry with its central
  * directory record, `"mismatched local file header (filename)"`,
  * `"mismatched local file header (general purpose bit flag)"`,
@@ -6149,6 +6151,15 @@ export const WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD: string;
  * a data descriptor.
  */
 export const WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES: string;
+/**
+ * Warning reason: the entry is encrypted but holds no data at all, not even the encryption header stored for an
+ * empty file, so the password cannot be verified and the entry is read as an empty file with any password
+ * (see {@link EntryMetaData#warnings}); the reason of {@link ERR_AMBIGUOUS_ARCHIVE} when
+ * {@link ZipReaderOptions#strictness} is `"strict"`
+ *
+ * @remarks zip.js wrote empty encrypted entries this way before the version 2.28.0.
+ */
+export const WARNING_MISSING_ENCRYPTION_HEADER: string;
 /**
  * Warning reason: no deflate codec is available, so the entry is stored instead of being compressed
  * (see {@link ZipWriter#warnings} and {@link EntryMetaData#compressionMethod})

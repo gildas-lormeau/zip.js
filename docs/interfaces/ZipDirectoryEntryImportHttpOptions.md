@@ -800,7 +800,8 @@ How tolerant the reader should be when the local file header of an entry disagre
 directory record.
 
 - `"strict"`: compare the filename, the general purpose bit flag, the compression method, the CRC-32
-checksum and the sizes, and throw an [ERR\_AMBIGUOUS\_ARCHIVE](../variables/ERR_AMBIGUOUS_ARCHIVE.md) error on any difference.
+checksum and the sizes, and throw an [ERR\_AMBIGUOUS\_ARCHIVE](../variables/ERR_AMBIGUOUS_ARCHIVE.md) error on any difference. Also throw it
+when an encrypted entry to decrypt holds no data (see [WARNING\_MISSING\_ENCRYPTION\_HEADER](../variables/WARNING_MISSING_ENCRYPTION_HEADER.md)).
 - `"balanced"`: compare everything except the filename, and throw on any difference.
 - `"tolerant"`: compare everything except the filename, and deposit the differences on
 [EntryMetaData#warnings](EntryMetaData.md#warnings) instead of throwing.

@@ -4851,6 +4851,7 @@
 	const WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG = "mismatched local file header (general purpose bit flag)";
 	const WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD = "mismatched local file header (compression method)";
 	const WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES = "mismatched local file header (crc32 or sizes)";
+	const WARNING_MISSING_ENCRYPTION_HEADER = "missing encryption header";
 	const MAX_KNOWN_VERSION = 63;
 	const CHARSET_UTF8 = "utf-8";
 	const PROPERTY_NAME_UTF8_SUFFIX = "UTF8";
@@ -4877,11 +4878,13 @@
 	const MAX_SAFE_UINT64 = BigInt(Number.MAX_SAFE_INTEGER);
 	const UNSET_NTFS_TIMES = [BigInt(0), BigInt("0x8000000000000000")];
 	const MAX_END_OF_CENTRAL_DIR_PROBES = 64;
+	const MAX_PRECEDING_RECORDS_SCANS = 16;
 	const MAX_DEFLATE_EXPANSION_RATIO = 1032;
 	const MAX_LOCAL_EXTRA_FIELD_DELTA = 64;
 	const CENTRAL_DIRECTORY_UNREACHABLE = 0;
 	const CENTRAL_DIRECTORY_PLAUSIBLE = 1;
 	const CENTRAL_DIRECTORY_REACHABLE = 2;
+	const CENTRAL_DIRECTORY_UNDECIDED = 3;
 
 	class ZipReader {
 
@@ -5604,6 +5607,9 @@
 					throw new Error(ERR_UNSUPPORTED_ENCRYPTION);
 				} else if (!password && !rawPassword) {
 					throw new Error(ERR_ENCRYPTED);
+				}
+				if (!compressedSize) {
+					reportAmbiguity(getStrictness(options, zipEntry.options) == STRICTNESS_STRICT, warnings, WARNING_MISSING_ENCRYPTION_HEADER);
 				}
 			}
 			if (dataOffset + compressedSize > Math.min(reader.size, directoryOffset)) {
@@ -6548,6 +6554,7 @@
 		const { size } = reader;
 		const anchoredLength = Math.min(size, END_OF_CENTRAL_DIR_LENGTH + MAX_16_BITS);
 		const remoteProbeBudget = { remaining: MAX_END_OF_CENTRAL_DIR_PROBES };
+		const recordsScanBudget = { remaining: MAX_PRECEDING_RECORDS_SCANS };
 		let endOfDirectoryInfo;
 		let plausibleEndOfDirectoryInfo;
 		let endOfDirectoryReachingEndCount = 0;
@@ -6558,8 +6565,8 @@
 			}
 			const commentLength = getUint16$1(anchoredView, indexByte + 20);
 			if (offset + END_OF_CENTRAL_DIR_LENGTH + commentLength == size) {
-				const reachability = await getCentralDirectoryReachability(reader, anchoredView, anchoredOffset, indexByte, offset, size, remoteProbeBudget);
-				if (reachability == CENTRAL_DIRECTORY_REACHABLE) {
+				const reachability = await getCentralDirectoryReachability(reader, anchoredView, anchoredOffset, indexByte, offset, size, remoteProbeBudget, recordsScanBudget);
+				if (reachability == CENTRAL_DIRECTORY_REACHABLE || (reachability == CENTRAL_DIRECTORY_UNDECIDED && endOfDirectoryInfo)) {
 					if (!endOfDirectoryInfo) {
 						endOfDirectoryInfo = getEndOfCentralDirectoryInfo(anchoredArray, indexByte, offset);
 					}
@@ -6576,12 +6583,12 @@
 			endOfDirectoryInfo = plausibleEndOfDirectoryInfo;
 		}
 		if (!endOfDirectoryInfo) {
-			endOfDirectoryInfo = await seekEndOfCentralDirectory(reader, maxAppendedDataSize, remoteProbeBudget);
+			endOfDirectoryInfo = await seekEndOfCentralDirectory(reader, maxAppendedDataSize, remoteProbeBudget, recordsScanBudget);
 		}
 		return { endOfDirectoryInfo, endOfDirectoryReachingEndCount, lastSignatureOffset };
 	}
 
-	async function seekEndOfCentralDirectory(reader, maxAppendedDataSize, remoteProbeBudget) {
+	async function seekEndOfCentralDirectory(reader, maxAppendedDataSize, remoteProbeBudget, recordsScanBudget) {
 		const { size } = reader;
 		const searchLength = Math.min(size, maxAppendedDataSize == Infinity ? size :
 			END_OF_CENTRAL_DIR_LENGTH + MAX_16_BITS + maxAppendedDataSize);
@@ -6591,7 +6598,7 @@
 			if (!firstSignatureInfo) {
 				firstSignatureInfo = record;
 			}
-			const reachability = await getCentralDirectoryReachability(reader, searchView, searchOffset, indexByte, offset, size, remoteProbeBudget);
+			const reachability = await getCentralDirectoryReachability(reader, searchView, searchOffset, indexByte, offset, size, remoteProbeBudget, recordsScanBudget);
 			if (reachability == CENTRAL_DIRECTORY_REACHABLE) {
 				return record;
 			}
@@ -6617,13 +6624,12 @@
 		return { offset, buffer: new Uint8Array(scanArray.subarray(indexByte, indexByte + END_OF_CENTRAL_DIR_LENGTH)).buffer };
 	}
 
-	async function getCentralDirectoryReachability(reader, view, anchoredOffset, indexByte, offset, size, remoteProbeBudget) {
+	async function getCentralDirectoryReachability(reader, view, anchoredOffset, indexByte, offset, size, remoteProbeBudget, recordsScanBudget) {
 		const filesLength = getUint16$1(view, indexByte + 10);
 		const directoryDataLength = getUint32$1(view, indexByte + 12);
 		const directoryDataOffset = getUint32$1(view, indexByte + 16);
 		if (filesLength == MAX_16_BITS || directoryDataLength == MAX_32_BITS || directoryDataOffset == MAX_32_BITS) {
-			const locatorSignature = await readSignature(reader, view, anchoredOffset, offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH, size, remoteProbeBudget);
-			return locatorSignature == ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE ? CENTRAL_DIRECTORY_REACHABLE : CENTRAL_DIRECTORY_UNREACHABLE;
+			return await hasZip64Locator() ? CENTRAL_DIRECTORY_REACHABLE : getUnreachableResult();
 		}
 		if (!filesLength && !directoryDataLength) {
 			return CENTRAL_DIRECTORY_PLAUSIBLE;
@@ -6634,7 +6640,30 @@
 				return CENTRAL_DIRECTORY_REACHABLE;
 			}
 		}
-		return CENTRAL_DIRECTORY_UNREACHABLE;
+		if (directoryDataLength <= offset && recordsScanBudget.remaining > 0) {
+			recordsScanBudget.remaining--;
+			const zip64EndOfDirectoryOffset = await hasZip64Locator() ?
+				await findZip64EndOfDirectoryOffset(reader, offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH) :
+				UNDEFINED_VALUE;
+			const recordsOffset = zip64EndOfDirectoryOffset === UNDEFINED_VALUE ? offset : zip64EndOfDirectoryOffset;
+			if (await pointsAtDirectory(reader, recordsOffset - directoryDataLength)) {
+				return CENTRAL_DIRECTORY_REACHABLE;
+			}
+			const signatureRecordOffset = await findDigitalSignatureRecordOffset(reader, recordsOffset);
+			if (signatureRecordOffset !== UNDEFINED_VALUE && await pointsAtDirectory(reader, signatureRecordOffset - directoryDataLength)) {
+				return CENTRAL_DIRECTORY_REACHABLE;
+			}
+		}
+		return getUnreachableResult();
+
+		async function hasZip64Locator() {
+			const locatorOffset = offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH;
+			return await readSignature(reader, view, anchoredOffset, locatorOffset, size, remoteProbeBudget) == ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE;
+		}
+
+		function getUnreachableResult() {
+			return remoteProbeBudget.remaining > 0 && recordsScanBudget.remaining > 0 ? CENTRAL_DIRECTORY_UNREACHABLE : CENTRAL_DIRECTORY_UNDECIDED;
+		}
 	}
 
 	async function readSignature(reader, view, anchoredOffset, signatureOffset, size, remoteProbeBudget) {
@@ -6788,6 +6817,7 @@
 		WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME: WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME,
 		WARNING_MISMATCHED_UNICODE_PATH: WARNING_MISMATCHED_UNICODE_PATH,
 		WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY: WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY,
+		WARNING_MISSING_ENCRYPTION_HEADER: WARNING_MISSING_ENCRYPTION_HEADER,
 		WARNING_MISSING_ZIP64_EXTRA_FIELD: WARNING_MISSING_ZIP64_EXTRA_FIELD,
 		WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY: WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY,
 		WARNING_PREPENDED_CENTRAL_DIRECTORY: WARNING_PREPENDED_CENTRAL_DIRECTORY,
@@ -12083,6 +12113,7 @@
 	exports.WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME = WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME;
 	exports.WARNING_MISMATCHED_UNICODE_PATH = WARNING_MISMATCHED_UNICODE_PATH;
 	exports.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY = WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY;
+	exports.WARNING_MISSING_ENCRYPTION_HEADER = WARNING_MISSING_ENCRYPTION_HEADER;
 	exports.WARNING_MISSING_ZIP64_EXTRA_FIELD = WARNING_MISSING_ZIP64_EXTRA_FIELD;
 	exports.WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY = WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY;
 	exports.WARNING_PREPENDED_CENTRAL_DIRECTORY = WARNING_PREPENDED_CENTRAL_DIRECTORY;
