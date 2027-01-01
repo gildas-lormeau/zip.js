@@ -13,11 +13,17 @@
 <div class="tsd-signature"><span class="tsd-kind-variable">WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>Warning reason: more than one end of central directory record reaches the end of the file, so another reader
 may select a different one and list different entries; the reason of <a href="ERR_AMBIGUOUS_ARCHIVE.html" class="tsd-kind-variable">ERR_AMBIGUOUS_ARCHIVE</a> under
-<code>strictness: &quot;strict&quot;</code> and <code>&quot;balanced&quot;</code>. It is never deposited as a warning: <code>&quot;tolerant&quot;</code> reads the last
-record and reports the stale one as <a href="WARNING_TRAILING_CENTRAL_DIRECTORY_DATA.html" class="tsd-kind-variable">WARNING_TRAILING_CENTRAL_DIRECTORY_DATA</a>.</p>
-</div><aside class="tsd-sources">
+<code>strictness: &quot;strict&quot;</code> and <code>&quot;balanced&quot;</code>. <code>&quot;tolerant&quot;</code> reads the last record and reports the stale one as
+<a href="WARNING_TRAILING_CENTRAL_DIRECTORY_DATA.html" class="tsd-kind-variable">WARNING_TRAILING_CENTRAL_DIRECTORY_DATA</a>.</p>
+</div>
+<div class="tsd-comment tsd-typography">
+<div class="tsd-tag-remarks">
+<h4 class="tsd-anchor-link" id="remarks">Remarks<a href="#remarks" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>It is also the reason when the comment of the zip file holds a record that points to no central directory, e.g.
+the one of an empty archive, which other readers may select: <code>&quot;strict&quot;</code> rejects the zip file, whereas
+<code>&quot;balanced&quot;</code> and <code>&quot;tolerant&quot;</code> read it and deposit the warning (see <a href="../classes/ZipReader.html#warnings" class="tsd-kind-property">ZipReader#warnings</a>).</p>
+</div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/7a03d679f0987da551d78ba94a2887886eb14855/index.d.ts#L6064">index.d.ts:6064</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/173119f724d6771e3e6630d271168a2447de6119/index.d.ts#L6105">index.d.ts:6105</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
