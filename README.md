@@ -248,8 +248,10 @@ See https://github.com/gildas-lormeau/zip.js/tree/master/tests/all
 
 # Reading untrusted zip files
 
+See the [security guide](SECURITY-GUIDE.md) for the checks performed by each API and a [tested example of application limits](tests/all/test-reader-limits.js).
+
 The sizes declared in a zip file are not verified before the entry is read. A crafted entry can declare a large `uncompressedSize`, and valid deflate data can expand up to 1032 times its compressed size. Before extracting entries from an untrusted source, check `entry.uncompressedSize` and the sum of the `uncompressedSize` values of all the entries against the limits your application accepts, and avoid extracting all the entries concurrently. `Uint8ArrayWriter` allocates its buffer from the declared size, up to 1032 times `entry.compressedSize`, so this check matters most when the content is read into memory. Writers which deliver the content progressively, e.g. `BlobWriter` or a `WritableStream`, grow with the data actually produced.
 
-Entries overlapping each other are rejected with an `ERR_OVERLAPPING_ENTRY` error, because a small zip file could otherwise expand the same compressed data once per entry. Do not set `checkOverlappingEntry` to `false` or `strictness` to `"tolerant"` when reading untrusted zip files, these options disable this check.
+By default, `getData()` rejects an entry with `ERR_OVERLAPPING_ENTRY` if its header or compressed data overlaps another entry already read. Listing entries alone does not perform this check. Set `checkOverlappingEntry: true` consistently to include data descriptors. For untrusted input, keep the check enabled and avoid `strictness: "tolerant"`, which disables it by default.
 
 A zip file can also declare a very large number of entries: an entry needs about 50 bytes in the zip file, and about 2 KB of memory once it is read. `ZipReader#getEntries()` and the filesystem API keep all the entries in memory, and the filesystem API also creates an object for each folder of the paths. Limit the size of the zip files your application accepts, or use `ZipReader#getEntriesGenerator()`, which returns the entries one by one, and stop when there are too many of them.

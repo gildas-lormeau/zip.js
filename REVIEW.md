@@ -45,6 +45,11 @@ checks a workflow already enforces, the others rely on the reviewer.
   `tests/random-options/generate.js`, and run `deno run -A tests/random-options/run.js --count=9000`
   before pushing. CI runs a smaller number of zip files.
 
+## Security guide
+
+- **A default value, a limit or a check described in `SECURITY-GUIDE.md` changes.** Update its tables
+  and the version they mention. No test compares them with the code.
+
 ## Library code
 
 - **A timer or a wait is added** (`setTimeout`, a message channel hop, "wait until idle"). Not in
