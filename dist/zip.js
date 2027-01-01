@@ -9472,10 +9472,14 @@
 		let directoryHandlePromise;
 		function getTempDirectory() {
 			if (!directoryHandlePromise) {
-				directoryHandlePromise = Promise.resolve(getDirectory())
-					.then(root => root.getDirectoryHandle(directoryName, { create: true }));
+				directoryHandlePromise = openTempDirectory();
 			}
 			return directoryHandlePromise;
+		}
+		async function openTempDirectory() {
+			const rootHandle = await getDirectory();
+			const directoryHandle = await rootHandle.getDirectoryHandle(directoryName, { create: true });
+			return directoryHandle;
 		}
 		return function () {
 			const memoryChunks = [];

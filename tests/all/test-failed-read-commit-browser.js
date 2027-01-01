@@ -86,7 +86,9 @@ function patchUncompressedSize(archive, size) {
 async function createEmptyFile() {
 	const root = await navigator.storage.getDirectory();
 	const directoryHandle = await root.getDirectoryHandle(DIRECTORY_NAME, { create: true });
-	return directoryHandle.getFileHandle(FILE_NAME, { create: true });
+	// Chrome 86 to 95 never settle the promise of a handle garbage collected in the meantime, awaiting here keeps it
+	const fileHandle = await directoryHandle.getFileHandle(FILE_NAME, { create: true });
+	return fileHandle;
 }
 
 async function removeTestDirectory() {
