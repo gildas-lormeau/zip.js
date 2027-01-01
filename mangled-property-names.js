@@ -72,6 +72,7 @@ const MANGLED_PROPERTY_NAMES = [
 	"lastDiskNumber",
 	"lastFileEntry",
 	"lastModDateClamped",
+	"lastSignatureOffset",
 	"lengthCounts",
 	"localExtraFieldZip64Length",
 	"localHeaderArray",

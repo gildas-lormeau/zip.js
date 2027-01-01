@@ -21,10 +21,12 @@ Represents the options passed to [ZipReader#getEntries](../classes/ZipReader.md#
 `true` to throw an [ERR\_AMBIGUOUS\_ARCHIVE](../variables/ERR_AMBIGUOUS_ARCHIVE.md) error when the archive could be parsed differently by other
 tools. This detects data before or after the zip structure (e.g. a self-extracting archive stub or a
 concatenated archive), central directory records not accounted for by the end of central directory record, an
-end of central directory record disagreeing with its zip64 counterpart, and duplicate filenames. Filenames are
-compared exactly, after [GetEntriesOptions#normalizeFilename](GetEntriesOptions.md#normalizefilename): two names differing only by letter case or
-by Unicode normalization form are distinct entries, even though they collide on a case-insensitive or
-normalizing filesystem. When reading the content of an entry, it also validates the local file header against
+end of central directory record disagreeing with its zip64 counterpart, another end of central directory record
+in the comment, a comment longer than the file, disk numbers of a split zip file in a file that is not split,
+directories holding data without a name ending with `/`, a UTF-8 filename disagreeing with its Unicode Path
+extra field, and duplicate filenames. Filenames are compared exactly, after
+[GetEntriesOptions#normalizeFilename](GetEntriesOptions.md#normalizefilename): two names differing only by letter case or by Unicode normalization
+form are distinct entries, even though they collide on a case-insensitive or normalizing filesystem. When reading the content of an entry, it also validates the local file header against
 the central directory record (see [ZipReaderOptions#checkAmbiguity](ZipReaderOptions.md#checkambiguity)).
 
 This is the boolean form of [GetEntriesOptions#strictness](#strictness): `true` means `"strict"` and `false` means

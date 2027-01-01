@@ -4866,6 +4866,10 @@
 	const WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET = "mismatched central directory offset";
 	const WARNING_MISSING_ZIP64_EXTRA_FIELD = "missing zip64 extra field";
 	const WARNING_DUPLICATE_FILENAME = "duplicate filename";
+	const WARNING_TRUNCATED_COMMENT = "truncated comment";
+	const WARNING_DIRECTORY_WITH_DATA = "directory with data";
+	const WARNING_MISMATCHED_UNICODE_PATH = "mismatched unicode path";
+	const WARNING_MISMATCHED_DISK_NUMBERS = "mismatched disk numbers";
 	const WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY = "mismatched zip64 end of central directory record";
 	const WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY = "multiple end of central directory records";
 	const WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME = "mismatched local file header (filename)";
@@ -4937,7 +4941,7 @@
 			const maxAppendedDataSize = getMaxAppendedDataSize(getOptionValue$1(zipReader, options, OPTION_MAX_APPENDED_DATA_SIZE), strictness);
 			const filenameValidation = getFilenameValidation(getOptionValue$1(zipReader, options, OPTION_FILENAME_VALIDATION), strictness);
 			const normalizeFilename = getOptionValue$1(zipReader, options, OPTION_NORMALIZE_FILENAME);
-			const { endOfDirectoryInfo, endOfDirectoryReachingEndCount } = await findEndOfCentralDirectory(reader, rejectAmbiguousEndOfDirectory, maxAppendedDataSize);
+			const { endOfDirectoryInfo, endOfDirectoryReachingEndCount, lastSignatureOffset } = await findEndOfCentralDirectory(reader, rejectAmbiguousEndOfDirectory, maxAppendedDataSize);
 			throwIfAborted(signal);
 			if (!endOfDirectoryInfo) {
 				if (await startsWithSplitZipSignature$1(reader)) {
@@ -4963,9 +4967,16 @@
 			if (appendedDataLength > 0) {
 				addWarning(warnings, WARNING_APPENDED_DATA);
 			}
+			if (appendedDataLength < 0) {
+				reportAmbiguity(checkAmbiguity, warnings, WARNING_TRUNCATED_COMMENT);
+			}
+			if (lastSignatureOffset > endOfDirectoryInfo.offset && lastSignatureOffset + END_OF_CENTRAL_DIR_LENGTH <= appendedDataOffset) {
+				reportAmbiguity(checkAmbiguity, warnings, WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY);
+			}
 			let lastDiskNumber = getUint16$1(endOfDirectoryView, 4);
 			const expectedLastDiskNumber = reader.lastDiskNumber || 0;
 			let diskNumber = getUint16$1(endOfDirectoryView, 6);
+			const diskFilesLength = getUint16$1(endOfDirectoryView, 8);
 			let filesLength = getUint16$1(endOfDirectoryView, 10);
 			let prependedDataLength = 0;
 			let prependedCentralDirectory;
@@ -4974,6 +4985,7 @@
 			let zip64EndOfDirectoryVersion2;
 			let zip64EndOfDirectoryLength = ZIP64_END_OF_CENTRAL_DIR_LENGTH;
 			let zip64OffsetDelta;
+			let mismatchedZip64Disks;
 			let directoryEncryptionInfo;
 			const requiresZip64 = directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || filesLength == MAX_16_BITS || diskNumber == MAX_16_BITS;
 			if (directoryDataOffset != MAX_32_BITS && diskNumber != MAX_16_BITS) {
@@ -5048,6 +5060,9 @@
 					} else if (directoryDataLength != getBigUint64(endOfDirectoryView, 40)) {
 						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
 					}
+					const disksLength = getUint32$1(endOfDirectoryLocatorView, 16);
+					mismatchedZip64Disks = getUint32$1(endOfDirectoryLocatorView, 4) || disksLength > 1 || (!disksLength && !requiresZip64) ||
+						(!directoryEncryptionInfo && getBigUint64(endOfDirectoryView, 24) != getBigUint64(endOfDirectoryView, 32));
 					const zip64DirectoryDataOffset = getBigUint64(endOfDirectoryView, 48);
 					if (storedDirectoryDataOffset != MAX_32_BITS && storedDirectoryDataOffset != zip64DirectoryDataOffset) {
 						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
@@ -5058,6 +5073,8 @@
 					throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
 				}
 			}
+			const mismatchedDisks = diskNumber > lastDiskNumber || (!lastDiskNumber && (mismatchedZip64Disks ||
+				(!directoryEncryptionInfo && diskFilesLength != MAX_16_BITS && diskFilesLength != filesLength)));
 			let declaredDirectoryDataLength = directoryDataLength;
 			const centralDirectoryEndOffset = endOfDirectoryInfo.offset -
 				(zip64EndOfDirectory ? zip64EndOfDirectoryLength + ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH : 0);
@@ -5295,6 +5312,12 @@
 				const unixFileType = unixExternalUpper & FILE_ATTR_UNIX_TYPE_MASK;
 				const symlink = unixFileType == FILE_ATTR_UNIX_TYPE_SYMLINK;
 				const directory = unixFileType == FILE_ATTR_UNIX_TYPE_DIR || (msDosCompatible && msdosAttributes.directory) || fileEntry.filename.endsWith(DIRECTORY_SIGNATURE);
+				if (directory && fileEntry.uncompressedSize && !fileEntry.filename.endsWith(DIRECTORY_SIGNATURE)) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_DIRECTORY_WITH_DATA, filename);
+				}
+				if (languageEncodingFlag && isMismatchedUnicodePath(fileEntry)) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_UNICODE_PATH, filename);
+				}
 				const executable = !symlink && !directory && Boolean(unixExternalUpper & FILE_ATTR_UNIX_EXECUTABLE_MASK);
 				Object.assign(fileEntry, {
 					unixMode: unixExternalUpper || UNDEFINED_VALUE,
@@ -5377,6 +5400,9 @@
 			}
 			if (prependedDataLength > 0 || (filesLength && startOffset > SPLIT_ZIP_FILE_SIGNATURE_LENGTH)) {
 				addWarning(warnings, WARNING_PREPENDED_DATA);
+			}
+			if (mismatchedDisks) {
+				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_DISK_NUMBERS);
 			}
 			if (prependedCentralDirectory) {
 				addWarning(warnings, WARNING_PREPENDED_CENTRAL_DIRECTORY);
@@ -6070,21 +6096,34 @@
 			return;
 		}
 		const extraFieldView = getDataView(extraFieldUnicode.data);
-		const computedCrc32 = new Crc32();
-		computedCrc32.append(fileEntry[rawPropertyName]);
-		const computedCrc32View = getDataView(new Uint8Array(4));
-		computedCrc32View.setUint32(0, computedCrc32.get(), true);
-		const nameCrc32 = getUint32$1(extraFieldView, 1);
 		const version = getUint8(extraFieldView, 0);
 		Object.assign(extraFieldUnicode, {
 			version,
 			[propertyName]: decodeText(extraFieldUnicode.data.subarray(5)),
-			valid: version == 1 && !fileEntry.bitFlag.languageEncodingFlag && nameCrc32 == getUint32$1(computedCrc32View, 0)
+			valid: version == 1 && !fileEntry.bitFlag.languageEncodingFlag && matchesUnicodeFieldCrc32(extraFieldView, fileEntry[rawPropertyName])
 		});
 		if (extraFieldUnicode.valid) {
 			directory[propertyName] = extraFieldUnicode[propertyName];
 			directory[propertyName + PROPERTY_NAME_UTF8_SUFFIX] = true;
 		}
+	}
+
+	function matchesUnicodeFieldCrc32(extraFieldView, rawValue) {
+		const computedCrc32 = new Crc32();
+		computedCrc32.append(rawValue);
+		const computedCrc32View = getDataView(new Uint8Array(4));
+		computedCrc32View.setUint32(0, computedCrc32.get(), true);
+		return getUint32$1(extraFieldView, 1) == getUint32$1(computedCrc32View, 0);
+	}
+
+	function isMismatchedUnicodePath({ extraFieldUnicodePath, rawFilename }) {
+		return Boolean(extraFieldUnicodePath) && extraFieldUnicodePath.version == 1 &&
+			matchesUnicodeFieldCrc32(getDataView(extraFieldUnicodePath.data), rawFilename) &&
+			!equalBytes(extraFieldUnicodePath.data.subarray(5), rawFilename);
+	}
+
+	function equalBytes(array, otherArray) {
+		return array.length == otherArray.length && array.every((byteValue, indexByte) => byteValue == otherArray[indexByte]);
 	}
 
 	function readExtraFieldAES(extraFieldAES, directory, compressionMethod) {
@@ -6480,7 +6519,11 @@
 		let endOfDirectoryInfo;
 		let plausibleEndOfDirectoryInfo;
 		let endOfDirectoryReachingEndCount = 0;
+		let lastSignatureOffset;
 		for await (const [anchoredView, anchoredOffset, anchoredArray, indexByte, offset] of scanEndOfCentralDirectory(reader, anchoredLength)) {
+			if (lastSignatureOffset === UNDEFINED_VALUE) {
+				lastSignatureOffset = offset;
+			}
 			const commentLength = getUint16$1(anchoredView, indexByte + 20);
 			if (offset + END_OF_CENTRAL_DIR_LENGTH + commentLength == size) {
 				const reachability = await getCentralDirectoryReachability(reader, anchoredView, anchoredOffset, indexByte, offset, size, remoteProbeBudget);
@@ -6503,7 +6546,7 @@
 		if (!endOfDirectoryInfo) {
 			endOfDirectoryInfo = await seekEndOfCentralDirectory(reader, maxAppendedDataSize, remoteProbeBudget);
 		}
-		return { endOfDirectoryInfo, endOfDirectoryReachingEndCount };
+		return { endOfDirectoryInfo, endOfDirectoryReachingEndCount, lastSignatureOffset };
 	}
 
 	async function seekEndOfCentralDirectory(reader, maxAppendedDataSize, remoteProbeBudget) {
@@ -6583,8 +6626,7 @@
 		const maskedLocalDirectory = zipEntry.decryptedDirectory &&
 			(localDirectory.rawBitFlag & BITFLAG_MASKED_LOCAL_HEADERS) == BITFLAG_MASKED_LOCAL_HEADERS;
 		if (checkLocalFilename && !maskedLocalDirectory &&
-			(rawLocalFilename.length != rawFilename.length ||
-				rawLocalFilename.some((byteValue, indexByte) => byteValue != rawFilename[indexByte]))) {
+			!equalBytes(rawLocalFilename, rawFilename)) {
 			reportAmbiguity(reject, warnings, WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME);
 		}
 		if ((localDirectory.rawBitFlag & BITFLAG_AMBIGUITY_MASK) != (zipEntry.rawBitFlag & BITFLAG_AMBIGUITY_MASK)) {
@@ -6614,11 +6656,11 @@
 		}
 	}
 
-	function reportAmbiguity(reject, warnings, reason) {
+	function reportAmbiguity(reject, warnings, reason, filename) {
 		if (reject) {
 			throwAmbiguousArchive(reason);
 		} else {
-			addWarning(warnings, reason);
+			addWarning(warnings, reason, filename);
 		}
 	}
 
@@ -6700,19 +6742,23 @@
 		ERR_WORKER_STARTUP_TIMEOUT: ERR_WORKER_STARTUP_TIMEOUT,
 		WARNING_APPENDED_DATA: WARNING_APPENDED_DATA,
 		WARNING_COMPRESSED_PATCHED_DATA: WARNING_COMPRESSED_PATCHED_DATA,
+		WARNING_DIRECTORY_WITH_DATA: WARNING_DIRECTORY_WITH_DATA,
 		WARNING_DUPLICATE_FILENAME: WARNING_DUPLICATE_FILENAME,
 		WARNING_MALFORMED_EXTRA_FIELD: WARNING_MALFORMED_EXTRA_FIELD,
 		WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET: WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET,
+		WARNING_MISMATCHED_DISK_NUMBERS: WARNING_MISMATCHED_DISK_NUMBERS,
 		WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG: WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG,
 		WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD: WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD,
 		WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES: WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES,
 		WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME: WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME,
+		WARNING_MISMATCHED_UNICODE_PATH: WARNING_MISMATCHED_UNICODE_PATH,
 		WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY: WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY,
 		WARNING_MISSING_ZIP64_EXTRA_FIELD: WARNING_MISSING_ZIP64_EXTRA_FIELD,
 		WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY: WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY,
 		WARNING_PREPENDED_CENTRAL_DIRECTORY: WARNING_PREPENDED_CENTRAL_DIRECTORY,
 		WARNING_PREPENDED_DATA: WARNING_PREPENDED_DATA,
 		WARNING_TRAILING_CENTRAL_DIRECTORY_DATA: WARNING_TRAILING_CENTRAL_DIRECTORY_DATA,
+		WARNING_TRUNCATED_COMMENT: WARNING_TRUNCATED_COMMENT,
 		WARNING_UNKNOWN_VERSION: WARNING_UNKNOWN_VERSION,
 		WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA: WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA,
 		WARNING_UNSORTED_CENTRAL_DIRECTORY: WARNING_UNSORTED_CENTRAL_DIRECTORY,
@@ -11970,19 +12016,23 @@
 	exports.WARNING_CLAMPED_LAST_MODIFICATION_DATE = WARNING_CLAMPED_LAST_MODIFICATION_DATE;
 	exports.WARNING_COMPRESSED_PATCHED_DATA = WARNING_COMPRESSED_PATCHED_DATA;
 	exports.WARNING_COMPRESSION_UNAVAILABLE = WARNING_COMPRESSION_UNAVAILABLE;
+	exports.WARNING_DIRECTORY_WITH_DATA = WARNING_DIRECTORY_WITH_DATA;
 	exports.WARNING_DUPLICATE_FILENAME = WARNING_DUPLICATE_FILENAME;
 	exports.WARNING_MALFORMED_EXTRA_FIELD = WARNING_MALFORMED_EXTRA_FIELD;
 	exports.WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET = WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET;
+	exports.WARNING_MISMATCHED_DISK_NUMBERS = WARNING_MISMATCHED_DISK_NUMBERS;
 	exports.WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG = WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG;
 	exports.WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD = WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD;
 	exports.WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES = WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES;
 	exports.WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME = WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME;
+	exports.WARNING_MISMATCHED_UNICODE_PATH = WARNING_MISMATCHED_UNICODE_PATH;
 	exports.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY = WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY;
 	exports.WARNING_MISSING_ZIP64_EXTRA_FIELD = WARNING_MISSING_ZIP64_EXTRA_FIELD;
 	exports.WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY = WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY;
 	exports.WARNING_PREPENDED_CENTRAL_DIRECTORY = WARNING_PREPENDED_CENTRAL_DIRECTORY;
 	exports.WARNING_PREPENDED_DATA = WARNING_PREPENDED_DATA;
 	exports.WARNING_TRAILING_CENTRAL_DIRECTORY_DATA = WARNING_TRAILING_CENTRAL_DIRECTORY_DATA;
+	exports.WARNING_TRUNCATED_COMMENT = WARNING_TRUNCATED_COMMENT;
 	exports.WARNING_UNKNOWN_VERSION = WARNING_UNKNOWN_VERSION;
 	exports.WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA = WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA;
 	exports.WARNING_UNSORTED_CENTRAL_DIRECTORY = WARNING_UNSORTED_CENTRAL_DIRECTORY;

@@ -1584,10 +1584,12 @@ export class ZipReader<Type> {
    * `strictness: "strict"` rejects with {@link ERR_AMBIGUOUS_ARCHIVE}: when the effective strictness tolerates
    * one of them and the evidence is already in hand, the same reason string is deposited as a warning instead —
    * {@link WARNING_APPENDED_DATA}, {@link WARNING_PREPENDED_DATA}, {@link WARNING_TRAILING_CENTRAL_DIRECTORY_DATA},
-   * {@link WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET}, {@link WARNING_DUPLICATE_FILENAME} and
-   * {@link WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY}.
-   * {@link WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY} is never deposited as a warning: `"balanced"` rejects it
-   * like `"strict"`, and `"tolerant"` reads the last record and reports the stale one as
+   * {@link WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET}, {@link WARNING_DUPLICATE_FILENAME},
+   * {@link WARNING_TRUNCATED_COMMENT}, {@link WARNING_DIRECTORY_WITH_DATA}, {@link WARNING_MISMATCHED_UNICODE_PATH},
+   * {@link WARNING_MISMATCHED_DISK_NUMBERS} and {@link WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY}.
+   * {@link WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY} is deposited when the comment of the zip file holds a record
+   * that points to no central directory. When the record points to one, `"balanced"` rejects the zip file like
+   * `"strict"`, and `"tolerant"` reads the last record and reports the stale one as
    * {@link WARNING_TRAILING_CENTRAL_DIRECTORY_DATA}. {@link WARNING_MISSING_ZIP64_EXTRA_FIELD} is deposited when an
    * entry cannot be read because its central directory record lacks a Zip64 extra field, and `"strict"` throws
    * {@link ERR_EXTRAFIELD_ZIP64_NOT_FOUND} for it.
@@ -1759,10 +1761,12 @@ export interface GetEntriesOptions {
    * `true` to throw an {@link ERR_AMBIGUOUS_ARCHIVE} error when the archive could be parsed differently by other
    * tools. This detects data before or after the zip structure (e.g. a self-extracting archive stub or a
    * concatenated archive), central directory records not accounted for by the end of central directory record, an
-   * end of central directory record disagreeing with its zip64 counterpart, and duplicate filenames. Filenames are
-   * compared exactly, after {@link GetEntriesOptions#normalizeFilename}: two names differing only by letter case or
-   * by Unicode normalization form are distinct entries, even though they collide on a case-insensitive or
-   * normalizing filesystem. When reading the content of an entry, it also validates the local file header against
+   * end of central directory record disagreeing with its zip64 counterpart, another end of central directory record
+   * in the comment, a comment longer than the file, disk numbers of a split zip file in a file that is not split,
+   * directories holding data without a name ending with `/`, a UTF-8 filename disagreeing with its Unicode Path
+   * extra field, and duplicate filenames. Filenames are compared exactly, after
+   * {@link GetEntriesOptions#normalizeFilename}: two names differing only by letter case or by Unicode normalization
+   * form are distinct entries, even though they collide on a case-insensitive or normalizing filesystem. When reading the content of an entry, it also validates the local file header against
    * the central directory record (see {@link ZipReaderOptions#checkAmbiguity}).
    *
    * This is the boolean form of {@link GetEntriesOptions#strictness}: `true` means `"strict"` and `false` means
@@ -5653,7 +5657,8 @@ export const ERR_ENTRY_DATA_OUT_OF_BOUNDS: string;
  * @remarks The thrown error carries a `reason` property describing the ambiguity: `"appended data"`,
  * `"prepended data"`, `"trailing central directory data"`, `"multiple end of central directory records"`,
  * `"mismatched central directory offset"`, `"mismatched zip64 end of central directory record"`,
- * `"duplicate filename"`, or, when
+ * `"duplicate filename"`, `"truncated comment"`, `"directory with data"`, `"mismatched unicode path"`,
+ * `"mismatched disk numbers"`, or, when
  * {@link ZipReaderOptions#checkLocalDirectory} compares the local header of an entry with its central
  * directory record, `"mismatched local file header (filename)"`,
  * `"mismatched local file header (general purpose bit flag)"`,
@@ -6049,6 +6054,31 @@ export const WARNING_MISSING_ZIP64_EXTRA_FIELD: string;
  */
 export const WARNING_DUPLICATE_FILENAME: string;
 /**
+ * Warning reason: the comment of the zip file is declared longer than the data left in the file (see
+ * {@link ZipReader#warnings}), so another reader may reject the zip file or look for its end elsewhere; the
+ * reason of {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
+ */
+export const WARNING_TRUNCATED_COMMENT: string;
+/**
+ * Warning reason: the external attributes of an entry declare a directory, but its name does not end with `/` and
+ * it holds data (see {@link ZipReader#warnings}), so another reader may extract it as a file; the reason of
+ * {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
+ */
+export const WARNING_DIRECTORY_WITH_DATA: string;
+/**
+ * Warning reason: the filename of an entry is flagged as UTF-8 and its Unicode Path extra field holds another
+ * name (see {@link ZipReader#warnings}). The field is ignored, but another reader may use it; the reason of
+ * {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
+ */
+export const WARNING_MISMATCHED_UNICODE_PATH: string;
+/**
+ * Warning reason: the disk numbers or the number of entries on the disk, stored in the end of central directory
+ * records, describe a split zip file while the zip file is not split, or the central directory starts on a disk that
+ * follows the last one (see {@link ZipReader#warnings}). Another reader may reject the zip file or ignore its
+ * central directory; the reason of {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
+ */
+export const WARNING_MISMATCHED_DISK_NUMBERS: string;
+/**
  * Warning reason: the end of central directory record and its Zip64 counterpart disagree on a field stored in
  * both, the Zip64 locator does not point to the record that precedes it, or another Zip64 record is hidden in the
  * central directory or in the Zip64 extensible data (see {@link ZipReader#warnings}); the reason of
@@ -6058,8 +6088,13 @@ export const WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY: string;
 /**
  * Warning reason: more than one end of central directory record reaches the end of the file, so another reader
  * may select a different one and list different entries; the reason of {@link ERR_AMBIGUOUS_ARCHIVE} under
- * `strictness: "strict"` and `"balanced"`. It is never deposited as a warning: `"tolerant"` reads the last
- * record and reports the stale one as {@link WARNING_TRAILING_CENTRAL_DIRECTORY_DATA}.
+ * `strictness: "strict"` and `"balanced"`. `"tolerant"` reads the last record and reports the stale one as
+ * {@link WARNING_TRAILING_CENTRAL_DIRECTORY_DATA}.
+ *
+ * @remarks
+ * It is also the reason when the comment of the zip file holds a record that points to no central directory, e.g.
+ * the one of an empty archive, which other readers may select: `"strict"` rejects the zip file, whereas
+ * `"balanced"` and `"tolerant"` read it and deposit the warning (see {@link ZipReader#warnings}).
  */
 export const WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY: string;
 /**

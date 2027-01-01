@@ -26,7 +26,12 @@ async function test() {
 
 	for (const { name, offset, setValue } of [
 		{ name: "disk number", offset: 16, setValue: (view, offset) => view.setUint32(offset, 1, true) },
-		{ name: "entry count", offset: 32, setValue: (view, offset) => view.setBigUint64(offset, 1n, true) },
+		{
+			name: "entry count", offset: 32, setValue: (view, offset) => {
+				view.setBigUint64(offset - 8, 1n, true);
+				view.setBigUint64(offset, 1n, true);
+			}
+		},
 		{ name: "directory size", offset: 40, setValue: (view, offset) => view.setBigUint64(offset, 46n, true) },
 		{ name: "directory offset", offset: 48, setValue: (view, offset) => view.setBigUint64(offset, 0n, true) }
 	]) {

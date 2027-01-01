@@ -93,12 +93,16 @@ async function test() {
 		// directory must not forge a second record: an empty record (files = 0, central directory length = 0) is
 		// unfalsifiable, and a saturated (zip64-looking) record without its locator is not backed by anything.
 		// Either would previously outrank the genuine directory — the archive was refused as ambiguous, or read
-		// as empty under tolerant. The real directory must win under every strictness level instead.
+		// as empty under tolerant. The real directory must win under balanced and tolerant instead. Other tools may
+		// still pick the forged record (Python, Java, unzip and bsdtar read an empty archive), so strict rejects it.
 		const emptyRecordComment = fakeEndOfDirectoryRecord({});
 		const saturatedRecordComment = fakeEndOfDirectoryRecord({ filesLength: 0xFFFF, directoryDataLength: 0xFFFFFFFF, directoryDataOffset: 0xFFFFFFFF });
-		for (const strictness of ["strict", "balanced", "tolerant"]) {
-			await expectFilenames(await buildZip(["real.txt"], emptyRecordComment), ["real.txt"], { strictness });
-			await expectFilenames(await buildZip(["real.txt"], saturatedRecordComment), ["real.txt"], { strictness });
+		for (const recordComment of [emptyRecordComment, saturatedRecordComment]) {
+			const forged = await buildZip(["real.txt"], recordComment);
+			for (const strictness of ["balanced", "tolerant"]) {
+				await expectFilenames(forged, ["real.txt"], { strictness });
+			}
+			await expectAmbiguous(forged, zip.WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY, { strictness: "strict" });
 		}
 
 		// a genuine empty archive (no reachable directory to point at) must still open under every strictness
