@@ -3514,11 +3514,11 @@
 	const CP437 = "\0\u263A\u263B\u2665\u2666\u2663\u2660\u2022\u25D8\u25CB\u25D9\u2642\u2640\u266A\u266B\u263C\u25BA\u25C4\u2195\u203C\u00B6\u00A7\u25AC\u21A8\u2191\u2193\u2192\u2190\u221F\u2194\u25B2\u25BC !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u2302\u00C7\u00FC\u00E9\u00E2\u00E4\u00E0\u00E5\u00E7\u00EA\u00EB\u00E8\u00EF\u00EE\u00EC\u00C4\u00C5\u00C9\u00E6\u00C6\u00F4\u00F6\u00F2\u00FB\u00F9\u00FF\u00D6\u00DC\u00A2\u00A3\u00A5\u20A7\u0192\u00E1\u00ED\u00F3\u00FA\u00F1\u00D1\u00AA\u00BA\u00BF\u2310\u00AC\u00BD\u00BC\u00A1\u00AB\u00BB\u2591\u2592\u2593\u2502\u2524\u2561\u2562\u2556\u2555\u2563\u2551\u2557\u255D\u255C\u255B\u2510\u2514\u2534\u252C\u251C\u2500\u253C\u255E\u255F\u255A\u2554\u2569\u2566\u2560\u2550\u256C\u2567\u2568\u2564\u2565\u2559\u2558\u2552\u2553\u256B\u256A\u2518\u250C\u2588\u2584\u258C\u2590\u2580\u03B1\u00DF\u0393\u03C0\u03A3\u03C3\u00B5\u03C4\u03A6\u0398\u03A9\u03B4\u221E\u03C6\u03B5\u2229\u2261\u00B1\u2265\u2264\u2320\u2321\u00F7\u2248\u00B0\u2219\u00B7\u221A\u207F\u00B2\u25A0\u00A0".split("");
 
 	function decodeCP437(stringValue) {
-		let result = "";
+		const characters = new Array(stringValue.length);
 		for (let indexCharacter = 0; indexCharacter < stringValue.length; indexCharacter++) {
-			result += CP437[stringValue[indexCharacter]];
+			characters[indexCharacter] = CP437[stringValue[indexCharacter]];
 		}
-		return result;
+		return characters.join("");
 	}
 
 	/*
@@ -3915,7 +3915,7 @@
 					return createRangeReadable(reader, offset, Math.min(readSize, size - offset));
 				}
 			}
-			return super.createReadable(options);
+			return super.createReadable(getReadableOptions(reader, options));
 		}
 
 		readUint8Array(index, length) {
@@ -3935,9 +3935,18 @@
 			super.init();
 		}
 
+		createReadable(options) {
+			return super.createReadable(getReadableOptions(this, options));
+		}
+
 		readUint8Array(index, length) {
 			return readUint8ArrayHttpReader(this, index, length, sendXMLHttpRequest, getXMLHttpRequestData);
 		}
+	}
+
+	function getReadableOptions({ useRangeHeader, forceRangeRequests, size }, options) {
+		const readsWholeData = !useRangeHeader && !forceRangeRequests && options && !options.offset && options.size === size;
+		return readsWholeData ? Object.assign({}, options, { size: UNDEFINED_VALUE }) : options;
 	}
 
 	function createHttpReader(httpReader, url, options) {
@@ -4198,9 +4207,9 @@
 			await getRequestData(httpReader, httpReader.options);
 		} else {
 			const response = await sendRequest(HTTP_METHOD_HEAD, httpReader, getHeaders(httpReader));
-			const contentLength = response.headers.get(HTTP_HEADER_CONTENT_LENGTH);
-			if (contentLength && !response.headers.get(HTTP_HEADER_CONTENT_ENCODING)) {
-				httpReader.size = Number(contentLength);
+			const contentLength = Number(response.headers.get(HTTP_HEADER_CONTENT_LENGTH));
+			if (contentLength > 0 && Number.isSafeInteger(contentLength) && !response.headers.get(HTTP_HEADER_CONTENT_ENCODING)) {
+				httpReader.size = contentLength;
 			} else {
 				await getRequestData(httpReader, httpReader.options);
 			}
@@ -6940,6 +6949,7 @@
 				lastFileEntry: UNDEFINED_VALUE,
 				archiveClosed: false
 			});
+			this.creationOffset = this.offset;
 		}
 
 		prependZip(reader) {
@@ -7177,7 +7187,7 @@
 				}
 			}
 			const entryPositions = await copyZipData(zipWriter, reader, entries, keptEntries, directoryOffset, Boolean(filter), getEntryDataDescriptorLength);
-			keptEntries.forEach(entry => {
+			const appendedEntries = keptEntries.map(entry => {
 				const {
 					version,
 					rawLastModDate,
@@ -7218,7 +7228,7 @@
 					setUint32(headerView, HEADER_OFFSET_SIGNATURE, crc32);
 				}
 				const { offset, diskNumberStart } = entryPositions.get(entry);
-				fileEntries.set(entry.filename, Object.assign({}, entry, {
+				return Object.assign({}, entry, {
 					zip64Enabled: true,
 					zip64UncompressedSize,
 					zip64CompressedSize,
@@ -7235,8 +7245,9 @@
 					rawCentralExtraField: EMPTY_UINT8_ARRAY,
 					headerArray,
 					headerView
-				}));
+				});
 			});
+			appendedEntries.forEach(entry => fileEntries.set(entry.filename, entry));
 		} catch (error) {
 			appendedFilenames.forEach(filename => filenames.delete(filename));
 			throw error;
@@ -8656,15 +8667,16 @@
 
 
 	async function closeFile(zipWriter, comment, options) {
-		const { directoryDataLength, zip64Entries } = createDirectoryRecords(zipWriter.fileEntries);
+		const { directoryDataLength, zip64Entries, zip64LocatorEnding } = createDirectoryRecords(zipWriter.fileEntries);
 		const { directoryStart, directoryEnd, directoryArray } = await writeDirectoryRecords(zipWriter, directoryDataLength, options);
 		const signatureLength = await writeDigitalSignatureRecord(zipWriter, directoryArray, options);
-		await writeEndOfDirectoryRecord(zipWriter, comment, options, { directoryStart, directoryEnd, directoryDataLength, signatureLength, zip64Entries });
+		await writeEndOfDirectoryRecord(zipWriter, comment, options, { directoryStart, directoryEnd, directoryDataLength, signatureLength, zip64Entries, zip64LocatorEnding });
 	}
 
 	function createDirectoryRecords(files) {
 		let directoryDataLength = 0;
 		let zip64Entries = false;
+		let lastFileEntry;
 		for (const [, fileEntry] of files) {
 			const {
 				rawFilename,
@@ -8741,8 +8753,47 @@
 				throw new Error(ERR_INVALID_EXTRAFIELD_DATA);
 			}
 			directoryDataLength += CENTRAL_FILE_HEADER_LENGTH + getLength(rawFilename, rawComment) + extraFieldLength;
+			lastFileEntry = fileEntry;
 		}
-		return { directoryDataLength, zip64Entries };
+		return {
+			directoryDataLength,
+			zip64Entries,
+			zip64LocatorEnding: Boolean(lastFileEntry) && endsWithZip64Locator(lastFileEntry)
+		};
+	}
+
+	function endsWithZip64Locator({
+		externalFileAttributes,
+		offset,
+		zip64Offset,
+		rawFilename,
+		rawExtraFieldZip64,
+		rawExtraFieldAES,
+		rawExtraFieldExtendedTimestamp,
+		rawExtraFieldNTFS,
+		rawCentralExtraFieldUnix,
+		rawExtraField,
+		rawCentralExtraField,
+		rawComment
+	}) {
+		const values = [
+			rawFilename,
+			rawExtraFieldZip64,
+			rawExtraFieldAES,
+			rawExtraFieldExtendedTimestamp,
+			rawExtraFieldNTFS,
+			rawCentralExtraFieldUnix,
+			rawExtraField,
+			rawCentralExtraField,
+			rawComment
+		];
+		const recordEnding = createRecordWriter(8 + getLength(...values));
+		recordEnding.writeUint32(externalFileAttributes);
+		recordEnding.writeUint32(zip64Offset ? MAX_32_BITS : offset);
+		values.forEach(value => recordEnding.writeBytes(value));
+		const { array } = recordEnding;
+		const locatorOffset = getLength(array) - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH;
+		return locatorOffset >= 0 && getUint32(getDataView(array), locatorOffset) == ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE;
 	}
 
 	async function writeDirectoryRecords(zipWriter, directoryDataLength, options) {
@@ -8862,7 +8913,7 @@
 
 	async function writeEndOfDirectoryRecord(zipWriter, comment, options, cdInfo) {
 		const { writer } = zipWriter;
-		const { directoryStart, directoryEnd, signatureLength, zip64Entries } = cdInfo;
+		const { directoryStart, directoryEnd, signatureLength, zip64Entries, zip64LocatorEnding } = cdInfo;
 		let { directoryDataLength } = cdInfo;
 		let fileEntriesLength = zipWriter.fileEntries.size;
 		let diskNumber = directoryStart.diskNumber;
@@ -8876,13 +8927,13 @@
 		if (exceedsAvailableSize(writer, (zip64 ? ZIP64_END_OF_CENTRAL_DIR_TOTAL_LENGTH : END_OF_CENTRAL_DIR_LENGTH) + commentLength)) {
 			lastDiskNumber++;
 		}
-		if (directoryOffset >= MAX_32_BITS || directoryDataLength >= MAX_32_BITS || fileEntriesLength >= MAX_16_BITS || lastDiskNumber >= MAX_16_BITS) {
+		if (directoryOffset >= MAX_32_BITS || directoryDataLength >= MAX_32_BITS || fileEntriesLength >= MAX_16_BITS || lastDiskNumber >= MAX_16_BITS || zip64LocatorEnding) {
 			if (zip64 === false) {
 				throw new Error(ERR_UNSUPPORTED_FORMAT);
 			} else {
 				zip64 = true;
 			}
-		} else if (zip64 === UNDEFINED_VALUE && zip64Entries) {
+		} else if (zip64 === UNDEFINED_VALUE && (zip64Entries || (!fileEntriesLength && zipWriter.offset != zipWriter.creationOffset))) {
 			zip64 = true;
 		}
 		const endOfdirectoryRecord = createRecordWriter(zip64 ? ZIP64_END_OF_CENTRAL_DIR_TOTAL_LENGTH : END_OF_CENTRAL_DIR_LENGTH);
@@ -8971,17 +9022,22 @@
 
 	function removeExtraFieldZip64(rawExtraField) {
 		const rawExtraFieldView = getDataView(rawExtraField);
+		const extraFieldLength = getLength(rawExtraField);
+		const result = new Uint8Array(extraFieldLength);
+		let resultLength = 0;
 		let offsetExtraField = 0;
-		while (offsetExtraField + 4 <= getLength(rawExtraField)) {
-			const size = 4 + getUint16(rawExtraFieldView, offsetExtraField + 2);
-			if (getUint16(rawExtraFieldView, offsetExtraField) == EXTRAFIELD_TYPE_ZIP64) {
-				return removeExtraFieldZip64(concat(
-					rawExtraField.subarray(0, offsetExtraField),
-					rawExtraField.subarray(Math.min(offsetExtraField + size, getLength(rawExtraField)))));
+		while (offsetExtraField < extraFieldLength) {
+			const completeHeader = offsetExtraField + 4 <= extraFieldLength;
+			const nextOffset = completeHeader ?
+				Math.min(offsetExtraField + 4 + getUint16(rawExtraFieldView, offsetExtraField + 2), extraFieldLength) :
+				extraFieldLength;
+			if (!completeHeader || getUint16(rawExtraFieldView, offsetExtraField) != EXTRAFIELD_TYPE_ZIP64) {
+				arraySet(result, rawExtraField.subarray(offsetExtraField, nextOffset), resultLength);
+				resultLength += nextOffset - offsetExtraField;
 			}
-			offsetExtraField += size;
+			offsetExtraField = nextOffset;
 		}
-		return rawExtraField;
+		return result.subarray(0, resultLength);
 	}
 
 	async function copyZipData(zipWriter, reader, entries, keptEntries, directoryOffset, compact, getEntryDataDescriptorLength) {

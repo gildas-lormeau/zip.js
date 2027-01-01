@@ -3511,6 +3511,9 @@ export interface ZipWriterCloseOptions extends EntryOnprogressOptions {
    * `true` to use Zip64 to write the entries directory.
    *
    * Zip64 is also used when the directory does not fit in the standard record, or when an entry is stored with Zip64.
+   * It is used as well when the last entry of the directory, e.g. its comment, ends with data that other tools would
+   * read as a Zip64 record. Closing the zip file then throws {@link ERR_UNSUPPORTED_FORMAT} if the option is set to
+   * `false`. An empty directory is written with Zip64 as well when it follows the data of removed entries.
    *
    * @defaultValue false
    */

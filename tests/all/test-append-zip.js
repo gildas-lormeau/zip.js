@@ -38,6 +38,7 @@ async function test() {
 		await rejectsReaderOptionsWhichAreNotAnObject();
 		await keepsTheWriterUsableWhenTheFilterThrows();
 		await rejectsAFilterWhichIsNotAFunction();
+		await copiesAnEntryWithManyZip64Fields();
 	} finally {
 		await zip.terminateWorkers();
 	}
@@ -655,6 +656,35 @@ async function rejectsAFilterWhichIsNotAFunction() {
 		throw new Error("expected an invalid function option error, got " + (error ? error.message : "no error"));
 	}
 	await checkEntries(await zipWriter.close(), []);
+}
+
+async function copiesAnEntryWithManyZip64Fields() {
+	const fieldData = new Uint8Array(65000);
+	const source = await buildZipFile(["s1.txt"]);
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await zipWriter.appendZip(new zip.Uint8ArrayReader(source));
+	await zipWriter.add("s2.txt", new zip.TextReader("content of s2.txt"), { extraField: new Map([[0x9999, fieldData]]) });
+	const data = await zipWriter.close();
+	replaceCentralExtraField(data, fieldData.length + 4);
+	for (const options of [{}, { filter: () => true }]) {
+		const outputWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		await addEntry(outputWriter, "a.txt");
+		await outputWriter.appendZip(new zip.Uint8ArrayReader(data), options);
+		await checkEntries(await outputWriter.close(), ["a.txt", "s1.txt", "s2.txt"]);
+	}
+}
+
+function replaceCentralExtraField(data, length) {
+	const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+	const endOffset = data.length - 22;
+	const fieldOffset = endOffset - length;
+	if (view.getUint32(endOffset, true) != 0x06054b50 || view.getUint16(fieldOffset, true) != 0x9999) {
+		throw new Error("expected the extra field to end the central directory");
+	}
+	// empty Zip64 fields
+	for (let offset = fieldOffset; offset < endOffset; offset += 4) {
+		view.setUint32(offset, 0x0001, true);
+	}
 }
 
 async function buildZipFile(filenames, writerOptions = {}) {

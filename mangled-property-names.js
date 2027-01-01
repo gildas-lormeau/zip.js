@@ -19,6 +19,7 @@ const MANGLED_PROPERTY_NAMES = [
 	"crcKey0",
 	"crcKey2",
 	"createAESEngine",
+	"creationOffset",
 	"cryptoKeys",
 	"dataDescriptorArray",
 	"dataDescriptorInfo",
@@ -148,6 +149,7 @@ const MANGLED_PROPERTY_NAMES = [
 	"zip64Enabled",
 	"zip64Entries",
 	"zip64ExtraFieldMissing",
+	"zip64LocatorEnding",
 	"zip64Offset",
 	"zip64UncompressedSize"
 ];

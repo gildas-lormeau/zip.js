@@ -40,6 +40,8 @@ function checkTable() {
 	// character rather than as itself, which is why the writer keeps the language encoding flag for it
 	check(decoded[0x7F], DELETE_CHARACTER, "the delete character");
 	check(decoded.slice(0x80), CHARACTERS_PAST_ASCII, "the characters past ASCII");
+	check(decodeCP437(new Uint8Array()), "", "no data");
+	check(decodeCP437(new Uint8Array(65535).fill(0x80)), "Ç".repeat(65535), "the longest data");
 }
 
 async function checkArchive() {
