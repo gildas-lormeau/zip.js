@@ -9,6 +9,7 @@ const ZIP64_LOCATOR_LENGTH = 20;
 const MAX_16_BITS = 0xFFFF;
 const MAX_32_BITS = 0xFFFFFFFF;
 const UTF8_FLAG = 0x800;
+const DATA_DESCRIPTOR_FLAG = 0x08;
 
 export { test };
 
@@ -21,6 +22,7 @@ async function test() {
 		await checkComments();
 		await checkDirectories();
 		await checkLocalHeaders();
+		await checkLocalSizes();
 		await checkUnicodePaths();
 		await checkDisks();
 	} finally {
@@ -79,6 +81,45 @@ async function checkLocalHeaders() {
 	const uncheckedReadsLength = await countReads(buildArchive(directory), { strictness: "strict", checkLocalDirectory: false });
 	if (readsLength != uncheckedReadsLength + 1) {
 		throw new Error("the check of a directory should cost one read: " + readsLength + ", " + uncheckedReadsLength);
+	}
+}
+
+// unzip and 7-Zip use the sizes of the local header, and bsdtar uses them even when they are supposed to follow the data
+async function checkLocalSizes() {
+	const reason = zip.WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES;
+	const noValues = { crc32: 0, compressedSize: 0, uncompressedSize: 0 };
+	const data = encode(TEXT);
+	const values = { crc32: crc32(data), compressedSize: data.length, uncompressedSize: data.length };
+	const dataDescriptor = concat(uint32(0x08074b50), uint32(values.crc32), uint32(data.length), uint32(data.length));
+	const described = { bitFlag: DATA_DESCRIPTOR_FLAG, dataDescriptor };
+	const cases = [
+		["same values", {}, true],
+		["no values", { localValues: noValues }, false],
+		["data descriptor, no values", { ...described, localValues: noValues }, true],
+		["data descriptor, same values", described, true],
+		["data descriptor, only the uncompressed size", { ...described, localValues: { ...noValues, uncompressedSize: data.length } }, true]
+	];
+	for (const name of Object.keys(values)) {
+		cases.push(["data descriptor, other " + name, { ...described, localValues: { ...values, [name]: values[name] - 1 } }, false]);
+		cases.push(["data descriptor, only another " + name, { ...described, localValues: { ...noValues, [name]: values[name] - 1 } }, false]);
+	}
+	// zip.js reads an empty file
+	cases.push(["data descriptor, empty file", { ...described, text: "", localText: TEXT, dataDescriptor: new Uint8Array(0) }, false]);
+	for (const [name, options, accepted] of cases) {
+		const array = buildArchive(options);
+		if (!accepted) {
+			await expectRejected(name, array, reason, true);
+		}
+		for (const readerOptions of [{ strictness: "strict" }, { strictness: "balanced" }, { strictness: "tolerant" }, { strictness: "strict", checkLocalDirectory: false }]) {
+			if (accepted || readerOptions.strictness != "strict" || readerOptions.checkLocalDirectory === false) {
+				const { entries: [entry] } = await read(array, readerOptions);
+				const text = await entry.getData(new zip.TextWriter());
+				const reasons = entry.warnings.map(({ reason }) => reason).join();
+				if (text != (options.text === undefined ? TEXT : options.text) || reasons != (accepted ? "" : reason)) {
+					throw new Error(name + " " + JSON.stringify(readerOptions) + ": got " + JSON.stringify(text) + " and the warnings " + reasons);
+				}
+			}
+		}
 	}
 }
 
@@ -209,15 +250,17 @@ async function read(array, options) {
 
 // builds an archive holding one stored entry
 function buildArchive({ filename = "file.txt", text = TEXT, uncompressedSize = text.length, bitFlag = 0, versionMadeBy = 20, externalFileAttributes = 0,
-	extraField = new Uint8Array(0), localFilename = filename, localText = text, localExtraField = extraField, comment = new Uint8Array(0), commentLength = comment.length, directoryDisk = 0, diskFilesLength = 1, zip64 }) {
+	extraField = new Uint8Array(0), localFilename = filename, localText = text, localExtraField = extraField, localValues, dataDescriptor = new Uint8Array(0),
+	comment = new Uint8Array(0), commentLength = comment.length, directoryDisk = 0, diskFilesLength = 1, zip64 }) {
 	const rawFilename = encode(filename);
 	const data = encode(text);
 	const rawLocalFilename = encode(localFilename);
 	const localFileData = encode(localText);
-	const getCommonHeader = (data, uncompressedSize, rawFilename, extraField) => concat(uint16(20), uint16(bitFlag), uint16(0), uint32(0x5A215A21),
-		uint32(crc32(data)), uint32(data.length), uint32(uncompressedSize), uint16(rawFilename.length), uint16(extraField.length));
-	const localData = concat(uint32(0x04034b50), getCommonHeader(localFileData, localText == text ? uncompressedSize : localText.length, rawLocalFilename, localExtraField),
-		rawLocalFilename, localExtraField, localFileData);
+	const getCommonHeader = (data, uncompressedSize, rawFilename, extraField, values = { crc32: crc32(data), compressedSize: data.length, uncompressedSize }) =>
+		concat(uint16(20), uint16(bitFlag), uint16(0), uint32(0x5A215A21), uint32(values.crc32), uint32(values.compressedSize), uint32(values.uncompressedSize),
+			uint16(rawFilename.length), uint16(extraField.length));
+	const localData = concat(uint32(0x04034b50), getCommonHeader(localFileData, localText == text ? uncompressedSize : localText.length, rawLocalFilename, localExtraField, localValues),
+		rawLocalFilename, localExtraField, localFileData, dataDescriptor);
 	const directory = concat(uint32(0x02014b50), uint16(versionMadeBy), getCommonHeader(data, uncompressedSize, rawFilename, extraField), uint16(0), uint16(0), uint16(0),
 		uint32(externalFileAttributes), uint32(0), rawFilename, extraField);
 	let zip64Records = new Uint8Array(0);

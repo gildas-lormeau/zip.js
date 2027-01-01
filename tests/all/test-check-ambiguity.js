@@ -79,10 +79,10 @@ async function test() {
 			localSignatureArray[indexByte] ^= 0xff;
 		}
 		await expectAmbiguousEntry(localSignatureArray, zip.WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES);
-		// zeroed out local signature and sizes are tolerated (produced by some streaming writers)
+		// unzip and 7-Zip extract empty files when the local signature and sizes are zeroed out, unlike the other tools
 		const localZeroedArray = array.slice();
 		localZeroedArray.fill(0, 14, 26);
-		await readEntries(localZeroedArray);
+		await expectAmbiguousEntry(localZeroedArray, zip.WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES);
 		// a data descriptor disagreeing with the central directory must be rejected when the descriptor is read
 		const descriptorBlobWriter = new zip.BlobWriter("application/zip");
 		const descriptorZipWriter = new zip.ZipWriter(descriptorBlobWriter, { level: 0, dataDescriptor: true });

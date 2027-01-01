@@ -167,6 +167,18 @@ const MUTATIONS = {
 		}
 		return `data descriptor: ${kind}`;
 	},
+	localSizes({ pick, entry: { local, central } }) {
+		const kind = pick(["no values", "other values"]);
+		const described = pick([true, false]);
+		if (described) {
+			local.bitFlag |= DATA_DESCRIPTOR_FLAG;
+			central.bitFlag |= DATA_DESCRIPTOR_FLAG;
+		}
+		for (const name of ["crc32", "compressedSize", "uncompressedSize"]) {
+			local[name] = kind == "no values" ? 0 : pick([0, 1, local[name], local[name]]);
+		}
+		return `local sizes: ${kind}${described ? ", data descriptor flag" : ""}`;
+	},
 	insertedData({ pick, model, entry }) {
 		const name = pick(Object.keys(BLOBS));
 		const [place, target, property] = pick([

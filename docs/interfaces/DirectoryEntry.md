@@ -762,7 +762,9 @@ with [ERR\_AMBIGUOUS\_ARCHIVE](../variables/ERR_AMBIGUOUS_ARCHIVE.md): [WARNING\
 [WARNING\_MISMATCHED\_LOCAL\_FILE\_HEADER\_CRC32\_OR\_SIZES](../variables/WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES.md), plus
 [WARNING\_MISMATCHED\_LOCAL\_FILE\_HEADER\_FILENAME](../variables/WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME.md) when
 [ZipReaderOptions#checkLocalFilename](ZipReaderOptions.md#checklocalfilename) is enabled on its own, since disabling
-[ZipReaderOptions#checkLocalDirectory](ZipReaderOptions.md#checklocaldirectory) leaves the filename out of the comparison. The archive-level
+[ZipReaderOptions#checkLocalDirectory](ZipReaderOptions.md#checklocaldirectory) leaves the filename out of the comparison.
+[WARNING\_MISMATCHED\_LOCAL\_FILE\_HEADER\_CRC32\_OR\_SIZES](../variables/WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES.md) is also deposited when the check is enabled, in the
+two cases that only [ZipReaderOptions#strictness](ZipReaderOptions.md#strictness) set to `"strict"` rejects. The archive-level
 warnings are deposited on [ZipReader#warnings](../classes/ZipReader.md#warnings) instead.
 
 #### Inherited from

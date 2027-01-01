@@ -4845,6 +4845,7 @@
 	const CHARSET_CP437 = "cp437";
 	const BITFLAG_AMBIGUITY_MASK = BITFLAG_ENCRYPTED | BITFLAG_DATA_DESCRIPTOR | BITFLAG_STRONG_ENCRYPTION | BITFLAG_LANG_ENCODING_FLAG;
 	const VENDOR_VERSION_AE_1$1 = 1;
+	const CRC32_AND_SIZES_PROPERTIES = ["crc32", "compressedSize", "uncompressedSize"];
 	const ZIP64_PROPERTIES = [
 		[PROPERTY_NAME_UNCOMPRESSED_SIZE, MAX_32_BITS],
 		[PROPERTY_NAME_COMPRESSED_SIZE, MAX_32_BITS],
@@ -5916,7 +5917,12 @@
 		if (readCommonFooter(zipEntry, localDirectory, dataView, 4, true)) {
 			addWarning(warnings, WARNING_MALFORMED_EXTRA_FIELD);
 		}
-		validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, checkLocalFilename, checkLocalDirectory ? UNDEFINED_VALUE : warnings);
+		validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, {
+			checkLocalFilename,
+			reject: checkLocalDirectory,
+			strict: entryStrictness == STRICTNESS_STRICT,
+			warnings
+		});
 		const { lastAccessDate, creationDate, uid, gid } = localDirectory;
 		if (lastAccessDate && fileEntry.lastAccessDate === UNDEFINED_VALUE) {
 			fileEntry.lastAccessDate = lastAccessDate;
@@ -6634,9 +6640,8 @@
 		return UNDEFINED_VALUE;
 	}
 
-	function validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, checkLocalFilename, warnings) {
+	function validateLocalDirectory(zipEntry, localDirectory, rawLocalFilename, { checkLocalFilename, reject, strict, warnings }) {
 		const { rawFilename } = zipEntry;
-		const reject = !warnings;
 		const maskedLocalDirectory = zipEntry.decryptedDirectory &&
 			(localDirectory.rawBitFlag & BITFLAG_MASKED_LOCAL_HEADERS) == BITFLAG_MASKED_LOCAL_HEADERS;
 		if (checkLocalFilename && !maskedLocalDirectory &&
@@ -6649,12 +6654,16 @@
 		if (localDirectory.compressionMethod != zipEntry.compressionMethod) {
 			reportAmbiguity(reject, warnings, WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD);
 		}
-		if (!localDirectory.bitFlag.dataDescriptor && !maskedLocalDirectory &&
-			(localDirectory.crc32 || localDirectory.compressedSize || localDirectory.uncompressedSize) &&
-			(localDirectory.crc32 != zipEntry.crc32 ||
-				localDirectory.compressedSize != zipEntry.compressedSize ||
-				localDirectory.uncompressedSize != zipEntry.uncompressedSize)) {
-			reportAmbiguity(reject, warnings, WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES);
+		const mismatchedValues = maskedLocalDirectory ? [] : CRC32_AND_SIZES_PROPERTIES
+			.filter(propertyName => localDirectory[propertyName] != zipEntry[propertyName])
+			.map(propertyName => localDirectory[propertyName]);
+		if (mismatchedValues.length) {
+			const { dataDescriptor } = localDirectory.bitFlag;
+			if (!dataDescriptor && CRC32_AND_SIZES_PROPERTIES.some(propertyName => localDirectory[propertyName])) {
+				reportAmbiguity(reject, warnings, WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES);
+			} else if (!dataDescriptor || mismatchedValues.some(value => value && value != MAX_32_BITS)) {
+				reportAmbiguity(reject && strict, warnings, WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES);
+			}
 		}
 	}
 

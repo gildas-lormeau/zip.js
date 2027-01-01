@@ -2,13 +2,14 @@
 
 With `strictness: "strict"`, `ZipReader` must reject the zip files that other tools can read differently. This script looks for zip files that break this promise: it changes valid zip files at random, keeps the ones that strict mode accepts, and compares the entries with the ones listed by other readers.
 
-Run it with `npm run test-other-readers`. It takes about 15 seconds and is part of `test-ci`.
+Run it with `npm run test-other-readers`. It takes about 20 seconds and is part of `test-ci`.
 
 ## Readers
 
 - `read_zip.py`: the `zipfile` module of Python.
 - `ReadZip.java`: `java.util.zip.ZipFile`.
-- `bsdtar`: the command installed with macOS and libarchive. Only the names of the entries are compared.
+- `bsdtar`: the command installed with macOS and libarchive. The names of the entries, then the contents of all the entries put together, are compared.
+- `unzip`: Info-ZIP. Only the contents of all the entries put together are compared. It uses the sizes of the local headers, unlike Python and Java.
 
 The readers that are not installed are skipped, and the script fails when none is installed. A reader that rejects a zip file does not count as a difference.
 
@@ -27,6 +28,10 @@ Run `deno run -A tests/other-readers/run.js` with:
 - `--count=<number>`: number of zip files, 30000 by default. Use a higher number after a change in the way `ZipReader` finds or checks the records.
 - `--seed=<number>`: writes the zip file of this seed in a temporary folder, and shows how zip.js reads it.
 - `--library=<path>`: path of the `index.js` file to test, e.g. the one of an older version.
+
+## Other source of zip files
+
+[ZipDiff](https://github.com/ouuan/ZipDiff) builds zip files that 50 readers were found to read differently. They were compared with strict mode on 2027-01-01, along with files of its random generator.
 
 ## When it fails
 

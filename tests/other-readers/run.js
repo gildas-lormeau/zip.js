@@ -9,7 +9,9 @@ const EMPTY_CONTENT_HASH = getHash(new Uint8Array(0));
 const READERS = [
 	{ name: "Python", commands: ["python3", "python"], read: (command, folder) => runScript(command, ["-I", getPath("read_zip.py")], folder) },
 	{ name: "Java", commands: ["java"], versionOption: "-version", read: (command, folder) => runScript(command, [getPath("ReadZip.java")], folder) },
-	{ name: "bsdtar", commands: ["bsdtar"], filenamesOnly: true, read: readWithBsdtar }
+	{ name: "bsdtar", commands: ["bsdtar"], filenamesOnly: true, read: (command, folder, archives) => runForEach(command, ["-tf"], folder, archives, getLines) },
+	{ name: "bsdtar (contents)", commands: ["bsdtar"], contentsOnly: true, read: (command, folder, archives) => runForEach(command, ["-xOf"], folder, archives, getHash) },
+	{ name: "unzip (contents)", commands: ["unzip"], versionOption: "-v", contentsOnly: true, read: (command, folder, archives) => runForEach(command, ["-p"], folder, archives, getHash) }
 ];
 
 // Differences that are not ambiguities of the structure of the zip file, or that are known and accepted
@@ -21,7 +23,12 @@ const KNOWN_DIFFERENCES = [
 	// Windows is known to write 0 disks, and bsdtar reads the local headers instead of the directory in this case
 	{ reader: "bsdtar", mutations: [/^locator disksLength=0$/] },
 	// bsdtar lists the names in a displayable form
-	{ reader: "bsdtar", mutations: [/filename: (backslash|control|not UTF-8|decomposed|BOM)/] }
+	{ reader: "bsdtar", mutations: [/filename: (backslash|control|not UTF-8|decomposed|BOM)/] },
+	// bsdtar reads the entries in the order of their data
+	{ reader: "bsdtar (contents)", mutations: [/^directory entries: swapped$/] },
+	{ reader: "bsdtar (contents)", mutations: [/^locator disksLength=0$/] },
+	// unzip displays the data of a directory, but does not extract it
+	{ reader: "unzip (contents)", mutations: [/^(directory with data|.*filename: directory)$/] }
 ];
 
 const { libraryPath, seed, archivesLength } = getArguments();
@@ -43,13 +50,13 @@ async function compareReaders() {
 	const controlArchives = [];
 	for (let seed = 1; seed <= archivesLength; seed++) {
 		const archive = createMutatedArchive(seed);
-		const { entries, error } = await readArchive(archive.array, "strict");
+		const { entries, contentsHash, error } = await readArchive(archive.array, "strict");
 		if (entries) {
-			acceptedArchives.push({ ...archive, entries });
+			acceptedArchives.push({ ...archive, entries, contentsHash });
 		} else if (error.message == zip.ERR_AMBIGUOUS_ARCHIVE && controlArchives.length < MAX_CONTROL_ARCHIVES_LENGTH) {
-			const { entries } = await readArchive(archive.array, "balanced");
+			const { entries, contentsHash } = await readArchive(archive.array, "balanced");
 			if (entries) {
-				controlArchives.push({ ...archive, entries });
+				controlArchives.push({ ...archive, entries, contentsHash });
 			}
 		}
 	}
@@ -58,8 +65,9 @@ async function compareReaders() {
 	await Promise.all(archives.map(({ seed, array }) => Deno.writeFile(`${folder}/${seed}.zip`, array)));
 	const results = await Promise.all(readers.map(({ read, command }) => read(command, folder, archives)));
 	let failed = false;
-	readers.forEach(({ name, filenamesOnly }, index) => {
-		const isDifferent = ({ seed, entries }) => isReadDifferently(entries, results[index][seed], filenamesOnly);
+	readers.forEach((reader, index) => {
+		const { name } = reader;
+		const isDifferent = ({ seed, entries, contentsHash }) => isReadDifferently(entries, contentsHash, results[index][seed], reader);
 		const differentArchives = acceptedArchives.filter(archive => isDifferent(archive) && !isKnownDifference(name, archive));
 		const readLength = acceptedArchives.filter(({ seed }) => Array.isArray(results[index][seed])).length;
 		// the reader must find differences in the archives that strict mode rejects, otherwise finding none in the
@@ -74,7 +82,7 @@ async function compareReaders() {
 			failed = true;
 			differentArchives.sort((archive, otherArchive) => archive.mutations.length - otherArchive.mutations.length);
 			for (const { seed, mutations, entries } of differentArchives.slice(0, MAX_REPORTED_ARCHIVES)) {
-				console.log(`  seed ${seed}: ${mutations.join(" + ")}\n    zip.js: ${formatEntries(entries)}\n    ${name}: ${formatEntries(results[index][seed])}`);
+				console.log(`  seed ${seed}: ${mutations.join(" + ")}\n    zip.js: ${formatEntries(entries)}\n    ${name}: ${reader.contentsOnly ? "other contents" : formatEntries(results[index][seed])}`);
 			}
 		}
 	});
@@ -100,19 +108,26 @@ async function readArchive(array, strictness) {
 	const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(array), { strictness });
 	try {
 		const entries = [];
+		const contentsHash = createHash("sha256");
 		for (const entry of await zipReader.getEntries()) {
-			entries.push([entry.filename, entry.directory ? "directory" : getHash(await entry.getData(new zip.Uint8ArrayWriter()))]);
+			const content = entry.directory ? "" : await entry.getData(new zip.Uint8ArrayWriter());
+			contentsHash.update(content);
+			entries.push([entry.filename, entry.directory ? "directory" : getHash(content)]);
 		}
-		return { entries, warnings: zipReader.warnings.map(({ reason }) => reason) };
+		return { entries, contentsHash: contentsHash.digest("hex"), warnings: zipReader.warnings.map(({ reason }) => reason) };
 	} catch (error) {
 		return { error };
 	}
 }
 
-function isReadDifferently(entries, otherEntries, filenamesOnly) {
+function isReadDifferently(entries, contentsHash, otherEntries, { filenamesOnly, contentsOnly }) {
 	// an error is not another interpretation
 	if (!Array.isArray(otherEntries)) {
 		return false;
+	}
+	if (contentsOnly) {
+		const [otherContentsHash] = otherEntries;
+		return contentsHash != otherContentsHash;
 	}
 	if (filenamesOnly) {
 		const getFilenames = entries => JSON.stringify(entries.map(([filename]) => filename.replace(/\/$/, "")).sort());
@@ -163,17 +178,21 @@ async function runScript(command, args, folder) {
 	return JSON.parse(await Deno.readTextFile(outputPath));
 }
 
-async function readWithBsdtar(command, folder, archives) {
+async function runForEach(command, args, folder, archives, getResult) {
 	const results = {};
 	const remainingArchives = [...archives];
 	await Promise.all(new Array(PARALLEL_PROCESSES).fill().map(async () => {
 		while (remainingArchives.length) {
 			const { seed } = remainingArchives.pop();
-			const { success, stdout } = await runCommand(command, ["-tf", `${folder}/${seed}.zip`]);
-			results[seed] = success ? new TextDecoder().decode(stdout).split("\n").slice(0, -1).map(filename => [filename]) : "error";
+			const { success, stdout } = await runCommand(command, [...args, `${folder}/${seed}.zip`]);
+			results[seed] = success ? [].concat(getResult(stdout)) : "error";
 		}
 	}));
 	return results;
+}
+
+function getLines(output) {
+	return new TextDecoder().decode(output).split("\n").slice(0, -1).map(filename => [filename]);
 }
 
 function runCommand(command, args) {

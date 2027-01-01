@@ -125,6 +125,7 @@ const MANGLED_PROPERTY_NAMES = [
 	"streamEnded",
 	"streamHandle",
 	"streamOptions",
+	"strict",
 	"terminateResolvers",
 	"terminateTimeout",
 	"terminated",

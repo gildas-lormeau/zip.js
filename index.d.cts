@@ -2905,7 +2905,9 @@ export interface EntryMetaData {
    * {@link WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES}, plus
    * {@link WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME} when
    * {@link ZipReaderOptions#checkLocalFilename} is enabled on its own, since disabling
-   * {@link ZipReaderOptions#checkLocalDirectory} leaves the filename out of the comparison. The archive-level
+   * {@link ZipReaderOptions#checkLocalDirectory} leaves the filename out of the comparison.
+   * {@link WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES} is also deposited when the check is enabled, in the
+   * two cases that only {@link ZipReaderOptions#strictness} set to `"strict"` rejects. The archive-level
    * warnings are deposited on {@link ZipReader#warnings} instead.
    */
   warnings?: ArchiveWarning[];
@@ -6140,6 +6142,11 @@ export const WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD: string;
  * (see {@link ZipReaderOptions#checkOverlappingEntry}), contradict the central directory
  * (see {@link EntryMetaData#warnings}); the reason of {@link ERR_AMBIGUOUS_ARCHIVE} when
  * {@link ZipReaderOptions#checkLocalDirectory} is enabled
+ *
+ * @remarks Two cases are rejected only when {@link ZipReaderOptions#strictness} is `"strict"`, and are reported as
+ * warnings otherwise: all these values are 0 in the local file header of an entry without a data descriptor, or one of
+ * them is neither 0, nor `0xFFFFFFFF`, nor the value of the central directory in the local file header of an entry with
+ * a data descriptor.
  */
 export const WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES: string;
 /**
