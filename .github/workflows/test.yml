@@ -109,7 +109,7 @@ jobs:
           - lane: deno
             scripts: test-deno test-deno-dist test-deno-polyfill
           - lane: deno polyfills and types
-            scripts: test-web-streams-polyfill test-fidelity test-types
+            scripts: test-web-streams-polyfill test-fidelity test-other-readers test-types
 
     steps:
       - name: Checkout code

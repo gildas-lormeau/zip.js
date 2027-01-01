@@ -33,6 +33,12 @@ checks a workflow already enforces, the others rely on the reviewer.
   or it fails on the old browsers of the test matrix that the other lanes do not cover.
 - **A test fails now and then.** It is not retried, skipped or given a delay. The cause is found.
 
+## Reader
+
+- **The way `ZipReader` finds or checks the records changes.** Run
+  `deno run -A tests/other-readers/run.js --count=200000` before pushing. CI runs a smaller number of
+  zip files.
+
 ## Library code
 
 - **A timer or a wait is added** (`setTimeout`, a message channel hop, "wait until idle"). Not in

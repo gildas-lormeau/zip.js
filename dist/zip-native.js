@@ -4965,7 +4965,8 @@
 			let zip64EndOfDirectoryVersion2;
 			let zip64EndOfDirectoryLength = ZIP64_END_OF_CENTRAL_DIR_LENGTH;
 			let zip64OffsetDelta;
-			let mismatchedZip64Disks;
+			let mismatchedDisks;
+			let mismatchedDiskFilesLength;
 			let directoryEncryptionInfo;
 			const requiresZip64 = directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || filesLength == MAX_16_BITS || diskNumber == MAX_16_BITS;
 			if (directoryDataOffset != MAX_32_BITS && diskNumber != MAX_16_BITS) {
@@ -5041,8 +5042,8 @@
 						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
 					}
 					const disksLength = getUint32$1(endOfDirectoryLocatorView, 16);
-					mismatchedZip64Disks = getUint32$1(endOfDirectoryLocatorView, 4) || disksLength > 1 || (!disksLength && !requiresZip64) ||
-						(!directoryEncryptionInfo && getBigUint64(endOfDirectoryView, 24) != getBigUint64(endOfDirectoryView, 32));
+					mismatchedDisks = getUint32$1(endOfDirectoryLocatorView, 4) || disksLength > 1 || (!disksLength && !requiresZip64);
+					mismatchedDiskFilesLength = getBigUint64(endOfDirectoryView, 24) != getBigUint64(endOfDirectoryView, 32);
 					const zip64DirectoryDataOffset = getBigUint64(endOfDirectoryView, 48);
 					if (storedDirectoryDataOffset != MAX_32_BITS && storedDirectoryDataOffset != zip64DirectoryDataOffset) {
 						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
@@ -5053,8 +5054,9 @@
 					throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
 				}
 			}
-			const mismatchedDisks = diskNumber > lastDiskNumber || (!lastDiskNumber && (mismatchedZip64Disks ||
-				(!directoryEncryptionInfo && diskFilesLength != MAX_16_BITS && diskFilesLength != filesLength)));
+			if (diskFilesLength != filesLength && diskFilesLength != getUint16$1(endOfDirectoryView, 10)) {
+				mismatchedDiskFilesLength = true;
+			}
 			let declaredDirectoryDataLength = directoryDataLength;
 			const centralDirectoryEndOffset = endOfDirectoryInfo.offset -
 				(zip64EndOfDirectory ? zip64EndOfDirectoryLength + ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH : 0);
@@ -5292,7 +5294,7 @@
 				const unixFileType = unixExternalUpper & FILE_ATTR_UNIX_TYPE_MASK;
 				const symlink = unixFileType == FILE_ATTR_UNIX_TYPE_SYMLINK;
 				const directory = unixFileType == FILE_ATTR_UNIX_TYPE_DIR || (msDosCompatible && msdosAttributes.directory) || fileEntry.filename.endsWith(DIRECTORY_SIGNATURE);
-				if (directory && fileEntry.uncompressedSize && !fileEntry.filename.endsWith(DIRECTORY_SIGNATURE)) {
+				if (directory && (fileEntry.uncompressedSize || fileEntry.compressedSize) && !fileEntry.filename.endsWith(DIRECTORY_SIGNATURE)) {
 					reportAmbiguity(checkAmbiguity, warnings, WARNING_DIRECTORY_WITH_DATA, filename);
 				}
 				if (languageEncodingFlag && isMismatchedUnicodePath(fileEntry)) {
@@ -5381,7 +5383,7 @@
 			if (prependedDataLength > 0 || (filesLength && startOffset > SPLIT_ZIP_FILE_SIGNATURE_LENGTH)) {
 				addWarning(warnings, WARNING_PREPENDED_DATA);
 			}
-			if (mismatchedDisks) {
+			if (diskNumber > lastDiskNumber || (!lastDiskNumber && (mismatchedDisks || (mismatchedDiskFilesLength && !decryptedDirectory)))) {
 				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_DISK_NUMBERS);
 			}
 			if (prependedCentralDirectory) {

@@ -46,6 +46,8 @@ async function checkDirectories() {
 	const directory = { directory: true };
 	await expectAmbiguous("MS-DOS attribute", buildArchive({ externalFileAttributes: 0x10 }), WARNING_DIRECTORY_WITH_DATA, directory);
 	await expectAmbiguous("Unix mode", buildArchive({ versionMadeBy: 0x314, externalFileAttributes: 0x41ed0000 }), WARNING_DIRECTORY_WITH_DATA, directory);
+	// Java reads the data whatever the uncompressed size is
+	await expectAmbiguous("no uncompressed size", buildArchive({ externalFileAttributes: 0x10, uncompressedSize: 0 }), WARNING_DIRECTORY_WITH_DATA, directory);
 	// the MS-DOS attribute is ignored on an entry made on Unix
 	await expectAccepted("ignored attribute", buildArchive({ versionMadeBy: 0x314, externalFileAttributes: 0x81a40010 }));
 	// all the tools read a name ending with a slash as a directory
@@ -72,12 +74,17 @@ async function checkDisks() {
 		await expectAmbiguous(name + "locator disk", buildArchive({ zip64: { saturated, locatorDisk: 1 } }), reason);
 		await expectAmbiguous(name + "total disks", buildArchive({ zip64: { saturated, totalDisks: 2 } }), reason);
 		await expectAmbiguous(name + "entries on the disk", buildArchive({ zip64: { saturated, diskFilesLength: 0 } }), reason);
+		// the counts differ in the archives whose central directory is encrypted, which the extensible data describes
+		await expectAmbiguous(name + "entries on the disk and extensible data", buildArchive({ zip64: { saturated, diskFilesLength: 0, extensibleData: new Uint8Array(28) } }),
+			[reason, zip.WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA]);
 	}
 	// Windows is known to write 0 disks in the archives that need zip64
 	await expectAccepted("zip64, no disk", buildArchive({ zip64: { saturated: true, totalDisks: 0 } }));
 	await expectAmbiguous("redundant zip64, no disk", buildArchive({ zip64: { totalDisks: 0 } }), reason);
 	await expectAmbiguous("directory disk", buildArchive({ directoryDisk: 1 }), reason);
-	await expectAmbiguous("entries on the disk", buildArchive({ diskFilesLength: 0 }), reason);
+	for (const diskFilesLength of [0, 2, MAX_16_BITS]) {
+		await expectAmbiguous("entries on the disk", buildArchive({ diskFilesLength }), reason);
+	}
 }
 
 async function expectAccepted(name, array, expected = {}) {
@@ -90,7 +97,8 @@ async function expectAccepted(name, array, expected = {}) {
 	}
 }
 
-async function expectAmbiguous(name, array, expectedReason, expected = {}) {
+async function expectAmbiguous(name, array, expectedReasons, expected = {}) {
+	const [expectedReason, ...otherReasons] = [].concat(expectedReasons);
 	let error;
 	try {
 		await read(array, "strict");
@@ -103,7 +111,7 @@ async function expectAmbiguous(name, array, expectedReason, expected = {}) {
 	for (const strictness of ["balanced", "tolerant"]) {
 		const { entries, warnings } = await read(array, strictness);
 		checkEntry(name, strictness, entries, expected);
-		if (warnings.length != 1 || warnings[0].reason != expectedReason) {
+		if (warnings.map(({ reason }) => reason).sort().join() != [expectedReason, ...otherReasons].sort().join()) {
 			throw new Error(name + " (" + strictness + "): expected a warning, got " + JSON.stringify(warnings));
 		}
 	}
@@ -126,22 +134,22 @@ async function read(array, strictness) {
 }
 
 // builds an archive holding one stored entry
-function buildArchive({ filename = "file.txt", text = TEXT, bitFlag = 0, versionMadeBy = 20, externalFileAttributes = 0,
+function buildArchive({ filename = "file.txt", text = TEXT, uncompressedSize = text.length, bitFlag = 0, versionMadeBy = 20, externalFileAttributes = 0,
 	extraField = new Uint8Array(0), comment = new Uint8Array(0), commentLength = comment.length, directoryDisk = 0, diskFilesLength = 1, zip64 }) {
 	const rawFilename = encode(filename);
 	const data = encode(text);
 	const commonHeader = concat(uint16(20), uint16(bitFlag), uint16(0), uint32(0x5A215A21), uint32(crc32(data)),
-		uint32(data.length), uint32(data.length), uint16(rawFilename.length), uint16(extraField.length));
+		uint32(data.length), uint32(uncompressedSize), uint16(rawFilename.length), uint16(extraField.length));
 	const localData = concat(uint32(0x04034b50), commonHeader, rawFilename, extraField, data);
 	const directory = concat(uint32(0x02014b50), uint16(versionMadeBy), commonHeader, uint16(0), uint16(0), uint16(0),
 		uint32(externalFileAttributes), uint32(0), rawFilename, extraField);
 	let zip64Records = new Uint8Array(0);
 	if (zip64) {
-		const { locatorDisk = 0, totalDisks = 1, diskFilesLength: zip64DiskFilesLength = 1 } = zip64;
-		zip64Records = concat(uint32(0x06064b50), uint64(ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12), uint16(45), uint16(45), uint32(0), uint32(0),
-			uint64(zip64DiskFilesLength), uint64(1), uint64(directory.length), uint64(localData.length),
+		const { locatorDisk = 0, totalDisks = 1, diskFilesLength: zip64DiskFilesLength = 1, extensibleData = new Uint8Array(0) } = zip64;
+		zip64Records = concat(uint32(0x06064b50), uint64(ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12 + extensibleData.length), uint16(45), uint16(45), uint32(0), uint32(0),
+			uint64(zip64DiskFilesLength), uint64(1), uint64(directory.length), uint64(localData.length), extensibleData,
 			uint32(0x07064b50), uint32(locatorDisk), uint64(localData.length + directory.length), uint32(totalDisks));
-		if (zip64Records.length != ZIP64_END_OF_CENTRAL_DIR_LENGTH + ZIP64_LOCATOR_LENGTH) {
+		if (zip64Records.length != ZIP64_END_OF_CENTRAL_DIR_LENGTH + extensibleData.length + ZIP64_LOCATOR_LENGTH) {
 			throw new Error("invalid zip64 records");
 		}
 	}
