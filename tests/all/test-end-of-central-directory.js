@@ -122,12 +122,12 @@ async function test() {
 			}
 		}
 
-		// records pointing to no directory must not exhaust the probes and hide the real archive, whose directory
-		// starts before the tail window here, from the check
-		const manyFilenames = Array.from({ length: 1000 }, (_, indexFile) => "a-rather-long-filename-to-fill-the-directory-" + indexFile);
+		// records pointing to no directory must not exhaust the probes and hide the real archive from the check, the
+		// comment has the maximum length here so that the real directory is before the tail window
 		for (const junkRecordsLength of [0, 10, 100]) {
-			const junkComment = concat(new Uint8Array(junkRecordsLength * 22), inner);
-			const junkArchive = stuffWithUnreachableRecords(await buildZip(manyFilenames, junkComment), junkRecordsLength, 100, inner.length);
+			const junkComment = new Uint8Array(0xFFFF);
+			junkComment.set(inner, junkComment.length - inner.length);
+			const junkArchive = stuffWithUnreachableRecords(await buildZip(["real.txt"], junkComment), junkRecordsLength, 10, inner.length);
 			await expectAmbiguous(junkArchive, zip.WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY);
 		}
 		await expectFilenames(stuffWithUnreachableRecords(await buildZip(["real.txt"], new Uint8Array(100 * 22)), 100, 1), ["real.txt"]);
