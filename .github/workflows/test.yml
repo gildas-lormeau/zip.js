@@ -14,6 +14,70 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  # the commit pushed by `npm run bump-*` right before a release holds the code of the previous commit,
+  # with another version number. running the whole suite on it again tests nothing new, so this looks for
+  # such a commit and the jobs below that depend on it are skipped. the lint and node jobs always run:
+  # they check that the declared versions agree, that the build output is up to date and that it works
+  #
+  # both conditions are needed: the files are the ones of the previous commit once its version number is
+  # replaced, and the tests of that commit succeeded. everything runs in any other case, including when
+  # this check fails
+  scope:
+    name: 'Select tests'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version_only: ${{ steps.compare.outputs.version_only }}
+
+    steps:
+      - name: Checkout code
+        if: github.event_name == 'push'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Look for a commit changing only the version
+        id: compare
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export LC_ALL=C
+          run_everything() {
+            echo "run all the tests: $1"
+            exit 0
+          }
+          parent=$(git rev-parse HEAD^)
+          previous=$(git show HEAD^:package.json | jq -r .version)
+          version=$(git show HEAD:package.json | jq -r .version)
+          if [ "$previous" = "$version" ]; then
+            run_everything "the version is still $version"
+          fi
+          # a file that is added, deleted, renamed or whose mode changes is listed here
+          if [ -n "$(git diff --summary HEAD^ HEAD)" ]; then
+            run_everything "files were added, deleted or renamed"
+          fi
+          pattern=$(echo "$previous" | sed 's/[.]/[.]/g')
+          git diff --name-only HEAD^ HEAD > "$RUNNER_TEMP/files"
+          while read -r file; do
+            git show "HEAD^:$file" | sed "s/$pattern/$version/g" > "$RUNNER_TEMP/expected"
+            git show "HEAD:$file" > "$RUNNER_TEMP/actual"
+            if ! cmp -s "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"; then
+              run_everything "$file changes more than the version"
+            fi
+          done < "$RUNNER_TEMP/files"
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$parent&event=push&per_page=1" \
+            --jq '.workflow_runs[0].conclusion // "none"')
+          if [ "$conclusion" != "success" ]; then
+            run_everything "the conclusion of the tests of $parent is $conclusion"
+          fi
+          echo "only the version changes, from $previous to $version, and the tests of $parent succeeded"
+          echo "version_only=true" >> "$GITHUB_OUTPUT"
+
   lint:
     name: 'Lint'
     runs-on: ubuntu-26.04
@@ -96,16 +160,42 @@ jobs:
   # was the longest of the workflow, about 45 seconds behind the slowest browser job. the lanes own
   # distinct scripts so that a failure names its runtime, and `test-registration` stays out: the lint
   # job already runs it. `test-ci` is the list to keep in step with when a script is added
+  #
+  # the node lane is a job of its own because it also runs when only the version changes
+  node:
+    name: 'Test node'
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: |
+          for script in test-node test-node-dist test-api-symmetry test-api-shape test-api-mangling test-api-exports; do
+            echo "::group::npm run $script"
+            npm run $script || exit 1
+            echo "::endgroup::"
+          done
+
   runtimes:
     name: 'Test ${{ matrix.lane }}'
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.version_only != 'true' }}
     runs-on: ubuntu-26.04
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          - lane: node
-            scripts: test-node test-node-dist test-api-symmetry test-api-shape test-api-mangling test-api-exports
           - lane: deno
             scripts: test-deno test-deno-dist test-deno-polyfill
           - lane: deno polyfills and types
@@ -121,7 +211,6 @@ jobs:
           node-version: '24'
 
       - name: Set up Deno
-        if: matrix.lane != 'node'
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -139,6 +228,8 @@ jobs:
 
   test:
     name: Test ${{ matrix.browser }} ${{ matrix.version }}${{ format(matrix.build && ' ({0})' || '', matrix.build) }} on ${{ matrix.os }}
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.version_only != 'true' }}
     runs-on: ${{ matrix.os }}
 
     strategy:
