@@ -11,6 +11,13 @@ const EXPECTED_MIME_TYPES = {
 	"lorem.plb": "application/vnd.3gpp.pic-bw-large",
 	"lorem.psb": "application/vnd.3gpp.pic-bw-small",
 	"lorem.PNG": "image/png",
+	"lorem.wasm": "application/wasm",
+	"lorem.mjs": "text/javascript",
+	"lorem.cjs": "text/javascript",
+	"lorem.jxl": "image/jxl",
+	"lorem.glb": "model/gltf-binary",
+	"lorem.gltf": "model/gltf+json",
+	"lorem.toml": "application/toml",
 	"lorem.unknownext": "application/octet-stream",
 	"lorem": "application/octet-stream",
 	"lorem.constructor": "application/octet-stream"
