@@ -4,6 +4,9 @@
 //   must not turn off the checks of the position.
 // - The Zip64 locator must point to the record that precedes it, because some readers ignore the locator offset
 //   and read that record.
+// - Some readers look for the Zip64 locator even if the end of central directory record holds the real values. It
+//   must not be hidden in the last entry of the central directory, and no other Zip64 record must be hidden in the
+//   extensible data of the one that is read.
 
 /* global TextEncoder */
 
@@ -62,10 +65,22 @@ async function test() {
 		getZip64EndOfDirectory({ length, offset: directoryOffset + length }),
 		getZip64Locator(recordOffset),
 		getEndOfDirectory({ length: MAX_32_BITS, offset: MAX_32_BITS }));
-	await expectAmbiguous("zip64 locator", [archive], zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-	const { filenames, reasons } = await readFilenames([archive], "balanced");
-	if (filenames != LISTED_FILENAME || reasons != zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY) {
-		throw new Error("unexpected result (zip64 locator): " + filenames + " (" + reasons + ")");
+	await expectHiddenRecord("zip64 locator", archive);
+
+	const hiddenRecords = concat(hiddenDirectory,
+		getZip64EndOfDirectory({ length, offset: offset + length }),
+		getZip64Locator(offset + length * 2));
+	const directoryWithRecords = getDirectoryHeader(LISTED_FILENAME, 0, EMPTY_ARRAY, hiddenRecords);
+	await expectHiddenRecord("zip64 records in the last entry", concat(localHeaders, directoryWithRecords,
+		getEndOfDirectory({ length: directoryWithRecords.length, offset })));
+
+	const extensibleData = concat(hiddenDirectory,
+		getZip64EndOfDirectory({ length, offset: offset + length + ZIP64_END_OF_CENTRAL_DIR_LENGTH }));
+	for (const endOfDirectory of [{ length, offset }, { length: MAX_32_BITS, offset: MAX_32_BITS }]) {
+		await expectHiddenRecord("zip64 record in the extensible data", concat(localHeaders, directory,
+			getZip64EndOfDirectory({ length, offset, extensibleData }),
+			getZip64Locator(offset + length),
+			getEndOfDirectory(endOfDirectory)));
 	}
 	await zip.terminateWorkers();
 }
@@ -75,6 +90,16 @@ async function expectHiddenEntry(name, volumes, expectedReason) {
 	for (const strictness of ["balanced", "tolerant"]) {
 		const { filenames, reasons } = await readFilenames(volumes, strictness);
 		if (filenames != HIDDEN_FILENAME || !reasons.includes(expectedReason)) {
+			throw new Error("unexpected result (" + name + ", " + strictness + "): " + filenames + " (" + reasons + ")");
+		}
+	}
+}
+
+async function expectHiddenRecord(name, archive) {
+	await expectAmbiguous(name, [archive], zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+	for (const strictness of ["balanced", "tolerant"]) {
+		const { filenames, reasons } = await readFilenames([archive], strictness);
+		if (filenames != LISTED_FILENAME || !reasons.includes(zip.WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY)) {
 			throw new Error("unexpected result (" + name + ", " + strictness + "): " + filenames + " (" + reasons + ")");
 		}
 	}
@@ -143,9 +168,9 @@ function getEndOfDirectory({ lastDiskNumber = 0, diskNumber = 0, filesLength = 1
 	return array;
 }
 
-function getZip64EndOfDirectory({ diskNumber = 0, length, offset }) {
+function getZip64EndOfDirectory({ diskNumber = 0, length, offset, extensibleData = EMPTY_ARRAY }) {
 	const { array, view } = getRecord(ZIP64_END_OF_CENTRAL_DIR_LENGTH, 0x06064b50);
-	view.setBigUint64(4, BigInt(ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12), true);
+	view.setBigUint64(4, BigInt(ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12 + extensibleData.length), true);
 	view.setUint16(12, 45, true);
 	view.setUint16(14, 45, true);
 	view.setUint32(20, diskNumber, true);
@@ -153,7 +178,7 @@ function getZip64EndOfDirectory({ diskNumber = 0, length, offset }) {
 	view.setBigUint64(32, 1n, true);
 	view.setBigUint64(40, BigInt(length), true);
 	view.setBigUint64(48, BigInt(offset), true);
-	return array;
+	return concat(array, extensibleData);
 }
 
 function getZip64Locator(offset) {
