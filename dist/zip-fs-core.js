@@ -10593,39 +10593,19 @@
 		}
 
 		replaceBlob(blob) {
-			replaceContent(this, {
-				data: blob,
-				Reader: BlobReader,
-				Writer: BlobWriter,
-				uncompressedSize: blob.size
-			});
+			replaceContent(this, getBlobContent(blob));
 		}
 
 		replaceText(text) {
-			replaceContent(this, {
-				data: text,
-				Reader: TextReader,
-				Writer: TextWriter,
-				uncompressedSize: getTextSize(text)
-			});
+			replaceContent(this, getTextContent(text));
 		}
 
 		replaceData64URI(dataURI) {
-			replaceContent(this, {
-				data: dataURI,
-				Reader: Data64URIReader,
-				Writer: Data64URIWriter,
-				uncompressedSize: new Data64URIReader(dataURI).size
-			});
+			replaceContent(this, getData64URIContent(dataURI));
 		}
 
 		replaceUint8Array(array) {
-			replaceContent(this, {
-				data: array,
-				Reader: Uint8ArrayReader,
-				Writer: Uint8ArrayWriter,
-				uncompressedSize: array.length
-			});
+			replaceContent(this, getUint8ArrayContent(array));
 		}
 
 		replaceReadable(readable) {
@@ -10666,43 +10646,19 @@
 		}
 
 		addText(name, text, options = {}) {
-			return addChild(this, name, {
-				data: text,
-				Reader: TextReader,
-				Writer: TextWriter,
-				options,
-				uncompressedSize: getTextSize(text)
-			});
+			return addChild(this, name, Object.assign(getTextContent(text), { options }));
 		}
 
 		addBlob(name, blob, options = {}) {
-			return addChild(this, name, {
-				data: blob,
-				Reader: BlobReader,
-				Writer: BlobWriter,
-				options,
-				uncompressedSize: blob.size
-			});
+			return addChild(this, name, Object.assign(getBlobContent(blob), { options }));
 		}
 
 		addData64URI(name, dataURI, options = {}) {
-			return addChild(this, name, {
-				data: dataURI,
-				Reader: Data64URIReader,
-				Writer: Data64URIWriter,
-				options,
-				uncompressedSize: new Data64URIReader(dataURI).size
-			});
+			return addChild(this, name, Object.assign(getData64URIContent(dataURI), { options }));
 		}
 
 		addUint8Array(name, array, options = {}) {
-			return addChild(this, name, {
-				data: array,
-				Reader: Uint8ArrayReader,
-				Writer: Uint8ArrayWriter,
-				options,
-				uncompressedSize: array.length
-			});
+			return addChild(this, name, Object.assign(getUint8ArrayContent(array), { options }));
 		}
 
 		addHttpContent(name, url, options = {}) {
@@ -10733,20 +10689,7 @@
 		}
 
 		addFile(file, options = {}) {
-			options = Object.assign({}, options);
-			if (!options.lastModDate) {
-				options.lastModDate = new Date(file.lastModified);
-			}
-			return addChild(this, file.name, {
-				data: file,
-				Reader: function () {
-					const readable = file.stream();
-					const size = file.size;
-					return { readable, size };
-				},
-				options,
-				uncompressedSize: file.size
-			});
+			return addFileChild(this, file, options);
 		}
 
 		importBlob(blob, options) {
@@ -10766,7 +10709,7 @@
 				return this.importZip(new HttpReader(url, options), options);
 			}
 			const controller = new AbortController();
-			const release = forwardAbort(checkSignalOption(options.signal), controller);
+			const release = listenAbort(checkSignalOption(options.signal), reason => controller.abort(reason));
 			try {
 				const reader = new HttpReader(url, Object.assign({}, options, { signal: controller.signal }));
 				return await this.importZip(reader, options);
@@ -10831,7 +10774,7 @@
 					if (!include) {
 						continue;
 					}
-					const path = entry.filename.split("/").filter(pathPart => pathPart != "" && pathPart != ".");
+					const path = getPathParts(entry.filename);
 					const name = path.pop();
 					if (!name && !entry.directory) {
 						throwUnsafeFilename(entry.filename);
@@ -11065,14 +11008,9 @@
 				return;
 			}
 			detach(entry);
-			const removedEntries = [entry];
-			while (removedEntries.length) {
-				const removedEntry = removedEntries.pop();
+			for (const removedEntry of walkTree(entry)) {
 				if (this.entries[removedEntry.id] === removedEntry) {
 					this.entries[removedEntry.id] = null;
-				}
-				for (const child of removedEntry.children) {
-					removedEntries.push(child);
 				}
 			}
 			entry.parent = UNDEFINED_VALUE;
@@ -11429,19 +11367,6 @@
 		return names;
 	}
 
-	function forwardAbort(signal, abortController) {
-		if (!signal) {
-			return () => { };
-		}
-		if (signal.aborted) {
-			abortController.abort(signal.reason);
-			return () => { };
-		}
-		const abort = () => abortController.abort(signal.reason);
-		signal.addEventListener("abort", abort, { once: true });
-		return () => signal.removeEventListener("abort", abort);
-	}
-
 	function isExportAborted(error) {
 		return Boolean(error) && error.message == ERR_ABORT_EXPORT;
 	}
@@ -11661,6 +11586,42 @@
 		}
 	}
 
+	function getTextContent(text) {
+		return {
+			data: text,
+			Reader: TextReader,
+			Writer: TextWriter,
+			uncompressedSize: getTextSize(text)
+		};
+	}
+
+	function getBlobContent(blob) {
+		return {
+			data: blob,
+			Reader: BlobReader,
+			Writer: BlobWriter,
+			uncompressedSize: blob.size
+		};
+	}
+
+	function getData64URIContent(dataURI) {
+		return {
+			data: dataURI,
+			Reader: Data64URIReader,
+			Writer: Data64URIWriter,
+			uncompressedSize: new Data64URIReader(dataURI).size
+		};
+	}
+
+	function getUint8ArrayContent(array) {
+		return {
+			data: array,
+			Reader: Uint8ArrayReader,
+			Writer: Uint8ArrayWriter,
+			uncompressedSize: array.length
+		};
+	}
+
 	function replaceContent(zipEntry, params) {
 		const { uncompressedSize } = params;
 		Object.assign(zipEntry, params, {
@@ -11824,17 +11785,7 @@
 					if (handle.kind == "file") {
 						const file = await handle.getFile();
 						throwIfAborted(signal);
-						addedEntries.push(
-							addChild(parentEntry, file.name, {
-								Reader: function () {
-									const readable = file.stream();
-									const size = file.size;
-									return { readable, size };
-								},
-								options: Object.assign({}, { lastModDate: new Date(file.lastModified) }, options),
-								uncompressedSize: file.size
-							})
-						);
+						addedEntries.push(addFileChild(parentEntry, file, options));
 					} else if (handle.kind == "directory") {
 						let directoryEntry = parentEntry;
 						if (handle.name !== "") {
@@ -11885,7 +11836,7 @@
 		let availableWriters = getConfiguration().maxWorkers;
 		let exportAborted = false;
 		let writtenSize = 0;
-		const releaseSignal = forwardAbort(sourceSignal, abortController);
+		const releaseSignal = listenAbort(sourceSignal, reason => abortController.abort(reason));
 		try {
 			selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter), signal);
 			throwIfAborted(signal);
@@ -12094,6 +12045,13 @@
 		}
 	}
 
+	function* walkTree(entry) {
+		yield entry;
+		for (const [child] of walkChildren(entry)) {
+			yield child;
+		}
+	}
+
 	function collectChildren(directory, recursive) {
 		const children = [];
 		const pendingDirectories = [directory];
@@ -12110,13 +12068,8 @@
 	}
 
 	function registerEntries(fs, entry) {
-		const pendingEntries = [entry];
-		while (pendingEntries.length) {
-			const pendingEntry = pendingEntries.pop();
-			fs.entries[pendingEntry.id] = pendingEntry;
-			for (const child of pendingEntry.children) {
-				pendingEntries.push(child);
-			}
+		for (const registeredEntry of walkTree(entry)) {
+			fs.entries[registeredEntry.id] = registeredEntry;
 		}
 	}
 
@@ -12127,13 +12080,28 @@
 		return createChild(parent, name, params, directory);
 	}
 
+	function addFileChild(parent, file, options) {
+		options = Object.assign({}, options);
+		if (!options.lastModDate) {
+			options.lastModDate = new Date(file.lastModified);
+		}
+		return addChild(parent, file.name, {
+			data: file,
+			Reader: function () {
+				const readable = file.stream();
+				const size = file.size;
+				return { readable, size };
+			},
+			options,
+			uncompressedSize: file.size
+		});
+	}
+
 	function createChild(parent, name, params, directory) {
 		if (parent.directory) {
-			const path = splitPath(name);
-			if (path) {
-				name = path.pop();
-				parent = getPathParent(parent, path);
-			}
+			const path = getPathParts(name);
+			name = path.pop();
+			parent = getPathParent(parent, path);
 			return directory ? new ZipDirectoryEntry(parent.fs, name, params, parent) : new ZipFileEntry(parent.fs, name, params, parent);
 		} else {
 			throw new Error(ERR_PARENT_NOT_DIRECTORY);
@@ -12148,7 +12116,7 @@
 	}
 
 	function checkPathStart(parent, name) {
-		const firstPathPart = name && name.split("/").find(pathPart => pathPart != "" && pathPart != ".");
+		const [firstPathPart] = getPathParts(name || "");
 		if (!firstPathPart || (parent && parent == parent.fs.root && isAbsolutePathPart(firstPathPart))) {
 			throwUnsafeFilename(name);
 		}
@@ -12174,21 +12142,14 @@
 		}
 	}
 
-	function splitPath(name) {
-		if (name.includes("/")) {
-			const path = name.split("/").filter(pathPart => pathPart != "" && pathPart != ".");
-			if (path.length) {
-				return path;
-			}
-		}
+	function getPathParts(name) {
+		return name.split("/").filter(pathPart => pathPart != "" && pathPart != ".");
 	}
 
 	function moveEntry(entry, parent, name) {
-		const path = splitPath(name);
-		if (path) {
-			name = path.pop();
-			parent = getPathParent(parent, path, entry);
-		}
+		const path = getPathParts(name);
+		name = path.pop();
+		parent = getPathParent(parent, path, entry);
 		const existingChild = parent.getChildByName(name);
 		if (existingChild && existingChild != entry) {
 			throw new Error(ERR_ENTRY_EXISTS);

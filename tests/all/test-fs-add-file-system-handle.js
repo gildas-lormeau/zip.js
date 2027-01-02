@@ -22,6 +22,8 @@ async function test() {
 	try {
 		await testOptions({ comment: COMMENT, lastModDate: OPTION_DATE }, OPTION_DATE);
 		await testOptions({ comment: COMMENT }, FILE_DATE);
+		await testOptions({ comment: COMMENT, lastModDate: undefined }, FILE_DATE);
+		await testOptions({ comment: COMMENT, lastModDate: null }, FILE_DATE);
 		await testFilter();
 		await testNamelessRoot();
 		await testNamelessRootFailure();
