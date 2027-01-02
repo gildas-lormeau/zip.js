@@ -14,6 +14,7 @@ async function test() {
 	await theExportOptionPinsAddedEntries();
 	await anEntryDateBeatsTheExportOption();
 	await anImportedDateIsKeptAndCanBePinned();
+	await unsetOptionsAreIgnored();
 	await zip.terminateWorkers();
 }
 
@@ -24,6 +25,8 @@ async function test() {
 async function exportsDoNotChangeOverTime() {
 	const fileSystem = new zip.ZipFS();
 	fileSystem.addText("a.txt", TEXT_CONTENT);
+	fileSystem.addText("undefined.txt", TEXT_CONTENT, { lastModDate: undefined });
+	fileSystem.addText("null.txt", TEXT_CONTENT, { lastModDate: null });
 	fileSystem.addDirectory("d");
 	const first = await fileSystem.exportUint8Array();
 	await new Promise(resolve => setTimeout(resolve, EXPORT_DELAY));
@@ -56,6 +59,32 @@ async function anImportedDateIsKeptAndCanBePinned() {
 	await fileSystem.importUint8Array(data);
 	await assertDates(fileSystem, {}, { "imported.txt": ENTRY_DATE });
 	await assertDates(fileSystem, { lastModDate: PINNED_DATE }, { "imported.txt": PINNED_DATE });
+}
+
+// an option set to undefined, or a date set to null, is the same as no option
+async function unsetOptionsAreIgnored() {
+	const comment = "imported comment";
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await zipWriter.add("imported.txt", new zip.TextReader(TEXT_CONTENT), { lastModDate: ENTRY_DATE, comment, unixMode: 0o600 });
+	await zipWriter.add("d/", undefined, { directory: true, lastModDate: ENTRY_DATE });
+	const data = await zipWriter.close();
+	for (const passThrough of [false, true]) {
+		for (const lastModDate of [undefined, null]) {
+			const fileSystem = new zip.ZipFS();
+			await fileSystem.importUint8Array(data, { passThrough });
+			fileSystem.addText("added.txt", TEXT_CONTENT, { lastModDate });
+			await assertDates(fileSystem, { lastModDate }, { "imported.txt": ENTRY_DATE, "d/": ENTRY_DATE });
+			await assertDates(fileSystem, { lastModDate: PINNED_DATE }, { "added.txt": PINNED_DATE });
+		}
+		const fileSystem = new zip.ZipFS();
+		await fileSystem.importUint8Array(data, { passThrough });
+		const copy = new zip.ZipFS();
+		await copy.importUint8Array(await fileSystem.exportUint8Array({ comment: undefined, externalFileAttributes: undefined }));
+		const { data: entry } = copy.find("imported.txt");
+		if (entry.comment != comment || (entry.unixMode & 0o777) != 0o600) {
+			throw new Error("an undefined export option must not replace the metadata of an imported entry");
+		}
+	}
 }
 
 async function assertDates(fileSystem, options, expectedDates) {

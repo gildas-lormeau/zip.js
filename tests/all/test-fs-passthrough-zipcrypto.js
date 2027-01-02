@@ -17,6 +17,7 @@ async function test() {
 	try {
 		await checkNoDescriptorCopy();
 		await checkLastModDateOverride();
+		await checkUnsetLastModDate();
 	} finally {
 		await zip.terminateWorkers();
 	}
@@ -51,15 +52,28 @@ async function checkLastModDateOverride() {
 	}
 	const { rawLastModDate } = copiedEntry;
 	const changedTime = rawLastModDate ^ 0x800;
-	// `null` stands for the current time, hence the entry dated 12 hours away from it
-	const farFromNow = await createArchive(new Date(Date.now() - 12 * 60 * 60 * 1000));
-	for (const [label, source, options] of [
-		["lastModDate", data, { lastModDate: new Date(2024, 5, 5, 4, 12, 8) }],
-		["lastModDate set to null", farFromNow, { lastModDate: null }],
-		["lastModDate and rawLastModDate", data, { lastModDate: new Date(2024, 5, 5, 13, 47, 20), rawLastModDate: changedTime }]
+	for (const [label, options] of [
+		["lastModDate", { lastModDate: new Date(2024, 5, 5, 4, 12, 8) }],
+		["lastModDate and rawLastModDate", { lastModDate: new Date(2024, 5, 5, 13, 47, 20), rawLastModDate: changedTime }]
 	]) {
-		await checkDateRejected(label + " of the entry", () => copyPassThrough(source, options));
-		await checkDateRejected(label + " of the export", () => copyPassThrough(source, {}, options));
+		await checkDateRejected(label + " of the entry", () => copyPassThrough(data, options));
+		await checkDateRejected(label + " of the export", () => copyPassThrough(data, {}, options));
+	}
+}
+
+// An unset date keeps the one of the source. The entry is dated 12 hours away from now, so that using
+// the current time instead would be rejected.
+async function checkUnsetLastModDate() {
+	const data = await createArchive(new Date(Date.now() - 12 * 60 * 60 * 1000));
+	const [{ rawLastModDate }] = await readEntries(data);
+	for (const lastModDate of [undefined, null]) {
+		for (const copy of [await copyPassThrough(data, { lastModDate }), await copyPassThrough(data, {}, { lastModDate })]) {
+			const [copiedEntry] = await readEntries(copy);
+			if (copiedEntry.rawLastModDate != rawLastModDate) {
+				throw new Error("an unset date must keep the raw date of the source entry");
+			}
+			await checkContent(copy);
+		}
 	}
 }
 

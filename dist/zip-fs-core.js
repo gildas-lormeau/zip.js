@@ -10480,8 +10480,7 @@
 		}
 
 		setOptions(options) {
-			const entryOptions = Object.assign({}, this.options, options);
-			this.options = Object.fromEntries(Object.entries(entryOptions).filter(([, value]) => value !== UNDEFINED_VALUE));
+			this.options = getDefinedOptions(Object.assign({}, this.options, options));
 		}
 	}
 
@@ -11390,6 +11389,7 @@
 	function getChildEntryOptions(child, selectedEntry, options, source = child.data) {
 		const name = options.relativePath ? child.getRelativeName(selectedEntry) : child.getFullname();
 		const childOptions = child.options || {};
+		const lastModDate = [childOptions.lastModDate, options.lastModDate].find(date => date !== UNDEFINED_VALUE && date !== null);
 		let zipEntryMetadata = {};
 		let passThroughOptions = {};
 		if (child.data instanceof Entry) {
@@ -11397,13 +11397,14 @@
 			if (passThrough === true && !source.encrypted) {
 				passThrough = PASS_THROUGH_COMPRESSED;
 			}
-			const lastModDateOverride = childOptions.lastModDate === UNDEFINED_VALUE ? options.lastModDate : childOptions.lastModDate;
-			({ entryOptions: zipEntryMetadata, passThroughOptions } = getSourceEntryOptions(source, passThrough, lastModDateOverride));
+			({ entryOptions: zipEntryMetadata, passThroughOptions } = getSourceEntryOptions(source, passThrough, lastModDate));
 			if (passThrough) {
 				passThroughOptions.passThrough = passThrough;
 			}
 		}
-		const entryOptions = Object.assign({ lastModDate: child.defaultLastModDate }, zipEntryMetadata, options, childOptions, passThroughOptions, { directory: child.directory });
+		const entryOptions = Object.assign({}, zipEntryMetadata, getDefinedOptions(options), getDefinedOptions(childOptions), {
+			lastModDate: lastModDate === UNDEFINED_VALUE ? zipEntryMetadata.lastModDate || child.defaultLastModDate : lastModDate
+		}, passThroughOptions, { directory: child.directory });
 		if (child.data instanceof Entry) {
 			preserveLastModDate({ options }, source, entryOptions);
 		}
@@ -11414,6 +11415,10 @@
 			checkZipCryptoDate({ options }, source, entryOptions);
 		}
 		return { name, entryOptions };
+	}
+
+	function getDefinedOptions(options) {
+		return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== UNDEFINED_VALUE));
 	}
 
 	function getDeterminedSize(child, readerOptions) {
