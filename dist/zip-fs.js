@@ -12417,9 +12417,7 @@
 			throwIfAborted(signal);
 			return addedEntries;
 		} catch (error) {
-			if (addedEntries.length) {
-				zipEntry.fs.remove(addedEntries[0]);
-			}
+			addedEntries.reverse().forEach(addedEntry => zipEntry.fs.remove(addedEntry));
 			throw error;
 		}
 
@@ -12451,8 +12449,11 @@
 							})
 						);
 					} else if (handle.kind == "directory") {
-						const directoryEntry = parentEntry.addDirectory(handle.name, options);
-						addedEntries.push(directoryEntry);
+						let directoryEntry = parentEntry;
+						if (handle.name !== "") {
+							directoryEntry = parentEntry.addDirectory(handle.name, options);
+							addedEntries.push(directoryEntry);
+						}
 						for await (const childHandle of handle.values()) {
 							await addFile(directoryEntry, childHandle, entryName);
 							throwIfAborted(signal);

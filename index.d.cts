@@ -4418,10 +4418,11 @@ export class ZipFileEntry<ReaderType, WriterType> extends ZipEntry {
  * components and `"."` components are ignored. The directories created that way are navigable like
  * any other entry. They are omitted from the ZIP unless given metadata with {@link ZipEntry#setOptions}.
  * A name holding a `".."` component, delimited by slashes or by backslashes, throws an
- * {@link ERR_UNSAFE_FILENAME} error before anything is added. So does a name added to the root whose
- * first component starts with a letter followed by a colon (e.g. `"C:"`) or with a backslash, since
- * the exported filename would then be absolute on Windows. These components are accepted below the
- * root, where they are not at the start of the exported filename, except when exporting with
+ * {@link ERR_UNSAFE_FILENAME} error before anything is added. So does a name made only of empty and
+ * `"."` components (e.g. `""`, `"."` or `"./"`). So does a name added to the root whose first component
+ * starts with a letter followed by a colon (e.g. `"C:"`) or with a backslash, since the exported filename
+ * would then be absolute on Windows. Such a first component is accepted below the root, where it is not
+ * at the start of the exported filename, except when exporting with
  * {@link ZipDirectoryEntryExportOptions#relativePath}. Imports are not affected: they follow
  * {@link GetEntriesOptions#filenameValidation}.
  */
@@ -4558,6 +4559,9 @@ export class ZipDirectoryEntry extends ZipEntry {
    * {@link ZipWriterConstructorOptions#lastModDate} option replaces the last modification date of the
    * files, which is otherwise taken from each `FileSystemEntry` instance.
    *
+   * The content of a directory whose name is empty, e.g. the `root` of a `FileSystem` instance, is added
+   * directly to this directory.
+   *
    * @param fileSystemEntry The `FileSystemEntry` instance.
    * @param options The options.
    * @returns A promise resolving to an array of {@link ZipFileEntry} or a {@link ZipDirectoryEntry} instances.
@@ -4576,6 +4580,9 @@ export class ZipDirectoryEntry extends ZipEntry {
    * The options apply to every entry added, including the directories. The
    * {@link ZipWriterConstructorOptions#lastModDate} option replaces the last modification date of the
    * files, which is otherwise taken from each `FileSystemHandle` instance.
+   *
+   * The content of a directory whose name is empty, e.g. the root of the Origin Private File System
+   * returned by `navigator.storage.getDirectory()`, is added directly to this directory.
    *
    * @param fileSystemHandle The `fileSystemHandle` instance.
    * @param options The options.
@@ -5044,7 +5051,8 @@ export interface ZipDirectoryEntryAddFileSystemHandleOptions extends ZipWriterAd
    *
    * It receives the handle and its path, i.e. the name of the handle passed to the method followed by the
    * names of the directories walked down to it, and the file or directory is added when it returns (or
-   * resolves to) `true`. The handle passed to the method is visited first, with its name as the path.
+   * resolves to) `true`. The handle passed to the method is visited first, with its name as the path. When
+   * that name is empty, the paths start with the names of the files and directories it holds.
    *
    * @remarks
    * Leaving out a directory leaves out its whole content, which is not visited. The entries added carry the

@@ -218,6 +218,9 @@ The options apply to every entry added, including the directories. The
 [ZipWriterConstructorOptions#lastModDate](../interfaces/ZipWriterConstructorOptions.md#lastmoddate) option replaces the last modification date of the
 files, which is otherwise taken from each `FileSystemEntry` instance.
 
+The content of a directory whose name is empty, e.g. the `root` of a `FileSystem` instance, is added
+directly to this directory.
+
 #### Parameters
 
 ##### fileSystemEntry
@@ -257,6 +260,9 @@ of `fileSystemHandle`.
 The options apply to every entry added, including the directories. The
 [ZipWriterConstructorOptions#lastModDate](../interfaces/ZipWriterConstructorOptions.md#lastmoddate) option replaces the last modification date of the
 files, which is otherwise taken from each `FileSystemHandle` instance.
+
+The content of a directory whose name is empty, e.g. the root of the Origin Private File System
+returned by `navigator.storage.getDirectory()`, is added directly to this directory.
 
 #### Parameters
 

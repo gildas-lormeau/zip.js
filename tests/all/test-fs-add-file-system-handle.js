@@ -23,6 +23,8 @@ async function test() {
 		await testOptions({ comment: COMMENT, lastModDate: OPTION_DATE }, OPTION_DATE);
 		await testOptions({ comment: COMMENT }, FILE_DATE);
 		await testFilter();
+		await testNamelessRoot();
+		await testNamelessRootFailure();
 	} finally {
 		await zip.terminateWorkers();
 	}
@@ -68,6 +70,64 @@ async function testFilter() {
 	}
 }
 
+// The root of the Origin Private File System has an empty name: its content is added to the parent.
+async function testNamelessRoot() {
+	for (const directoryName of ["", "backup"]) {
+		const prefix = directoryName ? directoryName + "/" : "";
+		const zipFs = new zip.ZipFS();
+		const parent = directoryName ? zipFs.addDirectory(directoryName) : zipFs;
+		const visited = [];
+		const added = await parent.addFileSystemHandle(createSourceHandle(""), {
+			comment: COMMENT,
+			filter: (handle, path) => {
+				visited.push(path + ":" + handle.kind);
+				return true;
+			}
+		});
+		if (visited.join() != ":directory,readme.txt:file,sub:directory,sub/nested.txt:file") {
+			throw new Error("unexpected visit of a nameless root " + visited.join());
+		}
+		if (added.map(entry => entry.getFullname()).join() != ["readme.txt", "sub", "sub/nested.txt"].map(name => prefix + name).join()) {
+			throw new Error("unexpected entries added from a nameless root");
+		}
+		const data = await zipFs.exportUint8Array();
+		const names = [...(await readEntries(data)).keys()].sort();
+		const expectedNames = [prefix, prefix + "readme.txt", prefix + "sub/", prefix + "sub/nested.txt"].filter(Boolean).sort();
+		if (names.join() != expectedNames.join()) {
+			throw new Error("expected the entries " + expectedNames.join() + ", got " + names.join());
+		}
+		const importedFs = new zip.ZipFS();
+		await importedFs.importUint8Array(data);
+		if (await importedFs.find(prefix + "sub/nested.txt").getText() != FILE_CONTENT) {
+			throw new Error("unexpected content from a nameless root");
+		}
+	}
+}
+
+async function testNamelessRootFailure() {
+	const zipFs = new zip.ZipFS();
+	const existing = zipFs.addText("existing.txt", FILE_CONTENT);
+	const message = "unreadable file";
+	let caught;
+	try {
+		await zipFs.addFileSystemHandle(createSourceHandle("", {
+			kind: "file",
+			name: "unreadable.txt",
+			async getFile() {
+				throw new Error(message);
+			}
+		}));
+	} catch (error) {
+		caught = error;
+	}
+	if (!caught || caught.message != message || caught.entryName != "unreadable.txt") {
+		throw new Error("expected the error of the unreadable file");
+	}
+	if (zipFs.children.length != 1 || zipFs.children[0] != existing || zipFs.find("readme.txt") || zipFs.find("sub/nested.txt")) {
+		throw new Error("a failed call left entries");
+	}
+}
+
 async function testOptions(options, expectedFileDate) {
 	const zipFs = new zip.ZipFS();
 	await zipFs.addFileSystemHandle(createSourceHandle(), options);
@@ -110,10 +170,11 @@ async function readEntries(data) {
 }
 
 // Mock of the read surface used by addFileSystemHandle: `kind`, `name`, `values()` and `getFile()`.
-function createSourceHandle() {
-	return directoryHandle("root", [
+function createSourceHandle(rootName = "root", ...otherHandles) {
+	return directoryHandle(rootName, [
 		fileHandle("readme.txt"),
-		directoryHandle("sub", [fileHandle("nested.txt")])
+		directoryHandle("sub", [fileHandle("nested.txt")]),
+		...otherHandles
 	]);
 
 	function directoryHandle(name, children) {
