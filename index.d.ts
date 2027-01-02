@@ -2150,9 +2150,16 @@ export interface ZipReaderOptions {
    * `true` to prevent closing of {@link WritableWriter#writable} when calling {@link FileEntry#getData}.
    *
    * @remarks
-   * It only applies to the writable owned by the caller. It is ignored by the {@link Writer} instances
-   * returning the written data, such as {@link BlobWriter} or {@link TextWriter}, whose writable is
-   * created internally and must be closed for {@link Writer#getData} to resolve.
+   * For {@link FileEntry#getData} and {@link ZipFileEntry#getData}, a successful read closes a
+   * caller-supplied writable stream. A failed read aborts it with the read error, even if no bytes
+   * were written. Setting this option to `true` prevents both actions.
+   * {@link ZipReaderOptions#checkPasswordOnly} and {@link ZipReaderOptions#checkOverlappingEntryOnly} leave
+   * the caller's stream untouched with {@link FileEntry#getData}. {@link ZipFileEntry#getData} ignores them
+   * and writes the content.
+   *
+   * Writers that return data, such as {@link BlobWriter} and {@link TextWriter}, manage their own
+   * streams and ignore this option. If the read fails before any output, the same writer can be
+   * used for another attempt. After a partial write, use a fresh writer.
    *
    * @defaultValue false
    */
@@ -3211,8 +3218,8 @@ export class ZipWriter<Type> {
   warnings?: ArchiveWarning[];
 
   /**
-   * Adds the entries of an existing zip file into the current zip. This method can be called at any
-   * time, including between calls to {@link ZipWriter#add} and repeatedly to merge several zip files.
+   * Adds the entries of an existing zip file into the current zip. Call it between calls to
+   * {@link ZipWriter#add} or repeatedly to merge several zip files before finalization.
    *
    * @remarks
    * The data of the zip file is copied, its central directory is rebuilt and its entries are relocated to
@@ -3337,9 +3344,13 @@ export class ZipWriter<Type> {
    * counts as reporting them: catching the error of this method and calling it again finalizes the
    * zip file without the failed entries.
    *
-   * Once the zip file has been finalized, calling this method again does nothing and returns the same
-   * content. Only a call that threw can be retried, which is what makes the salvage above possible.
-   * Concurrent calls share the same finalization and resolve to the same content.
+   * While waiting for pending entries, the writer still accepts new entries. Once it starts preparing
+   * the central directory, {@link ZipWriter#remove} returns `false` and {@link ZipWriter#add} and
+   * {@link ZipWriter#appendZip} reject with {@link ERR_ZIP_WRITER_CLOSED}.
+   *
+   * If preparation fails, e.g. because {@link ZipWriterCloseOptions#signCentralDirectory} throws,
+   * the writer accepts entries again and closing can be retried. Once directory output starts,
+   * concurrent and later calls share the same result, including any error writing or closing the destination.
    *
    * @param comment The global comment of the zip file.
    * @param options The options.
@@ -3536,7 +3547,10 @@ export interface ZipWriterAppendZipOptions {
    * unusual filenames, {@link ZipReaderConstructorOptions#filenameEncoding} to decode the filenames the
    * duplicate check and the `filter` option see, and {@link ZipReaderConstructorOptions#password} to let
    * `filter` read the data of encrypted entries with {@link FileEntry#getData}. The bytes of the entries are copied
-   * as-is whatever the options are.
+   * as-is whatever the options are. The filter sees the normalized filename. Duplicate checks,
+   * the filter's second argument and {@link ZipWriter#remove} use the decoded filename before
+   * {@link GetEntriesOptions#normalizeFilename} runs, since those bytes are copied unchanged.
+   * The reader's signal also cancels buffering of streamed input.
    *
    * The local file headers of the copied entries are compared with the central directory only when
    * {@link ZipReaderConstructorOptions#strictness} is `"strict"`: the method then throws
@@ -5864,6 +5878,10 @@ export const ERR_WRITER_SIZE_NOT_WRITABLE: string;
  */
 export const ERR_ZIP_NOT_EMPTY: string;
 /**
+ * An entry cannot be added or appended once {@link ZipWriter#close} starts preparing the central directory.
+ */
+export const ERR_ZIP_WRITER_CLOSED: string;
+/**
  * Signature data exceeding 64KB error (see {@link ZipWriterCloseOptions#signCentralDirectory})
  */
 export const ERR_INVALID_SIGNATURE_DATA: string;
@@ -6103,7 +6121,8 @@ export const WARNING_WRAPPED_ENTRIES_COUNT: string;
 export const WARNING_APPENDED_DATA: string;
 /**
  * Warning reason: data is prepended before the zip file (see {@link ZipReader#warnings}); the reason of
- * {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
+ * {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`. A first entry at offset four can follow
+ * a split marker, so the offset alone does not trigger a warning.
  */
 export const WARNING_PREPENDED_DATA: string;
 /**

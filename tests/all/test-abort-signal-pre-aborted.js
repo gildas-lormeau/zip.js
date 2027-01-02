@@ -46,11 +46,19 @@ async function checkReaderRejects() {
 	const reason = new Error("aborted before getData");
 	const controller = new AbortController();
 	controller.abort(reason);
-	const reader = new zip.ZipReader(new zip.Uint8ArrayReader(data));
+	const source = new zip.Uint8ArrayReader(data);
+	const reader = new zip.ZipReader(source);
 	try {
 		const [entry] = await reader.getEntries();
+		let reads = 0;
+		const read = source.readUint8Array.bind(source);
+		source.readUint8Array = (...args) => {
+			reads++;
+			return read(...args);
+		};
 		const error = await captureError(() => entry.getData(new zip.TextWriter(), { signal: controller.signal }));
 		assertAborted(error, reason, "getData()");
+		assert(!reads, "an already cancelled read fetched a local header");
 	} finally {
 		await reader.close();
 	}

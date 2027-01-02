@@ -14,6 +14,7 @@ async function test() {
 		await appendsBetweenAddedEntries();
 		await appendsSeveralZipFiles();
 		await rejectsDuplicateFilenames();
+		await comparesStoredFilenames();
 		await serializesConcurrentCalls();
 		await completesBeforeAnUnawaitedClose();
 		await marksAFailedCopyAsCorrupted();
@@ -64,6 +65,45 @@ async function appendsSeveralZipFiles() {
 	await zipWriter.appendZip(new zip.Uint8ArrayReader(await buildZipFile(["x.txt"])));
 	await zipWriter.appendZip(new zip.Uint8ArrayReader(await buildZipFile(["y.txt"])));
 	await checkEntries(await zipWriter.close(), ["x.txt", "y.txt"]);
+}
+
+async function comparesStoredFilenames() {
+	const source = await buildZipFile(["A.txt"]);
+	const readerOptions = { normalizeFilename: name => name.toLowerCase() };
+	const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await addEntry(writer, "a.txt");
+	let filtered, existing;
+	await writer.appendZip(new zip.Uint8ArrayReader(source), {
+		readerOptions,
+		filter(entry, current) {
+			filtered = entry;
+			existing = current;
+			return true;
+		}
+	});
+	if (existing || filtered.filename != "a.txt" || !writer.remove(filtered)) {
+		throw new Error("the filter must see the normalized name and remove the stored one");
+	}
+	await addEntry(writer, "A.txt");
+	await writer.appendZip(new zip.Uint8ArrayReader(source), {
+		readerOptions,
+		filter(entry, current) {
+			existing = current;
+			return false;
+		}
+	});
+	if (!existing || existing.filename != "A.txt") {
+		throw new Error("the existing entry must match the name on disk");
+	}
+	await checkEntries(await writer.close(), ["a.txt", "A.txt"]);
+
+	const other = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await other.appendZip(new zip.Uint8ArrayReader(source), { readerOptions });
+	const [duplicate] = await Promise.allSettled([addEntry(other, "A.txt")]);
+	if (!duplicate.reason || duplicate.reason.message != zip.ERR_DUPLICATED_NAME) {
+		throw new Error("a normalized name hid a duplicate");
+	}
+	await checkEntries(await other.close(), ["A.txt"]);
 }
 
 async function rejectsDuplicateFilenames() {

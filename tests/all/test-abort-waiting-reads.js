@@ -1,4 +1,4 @@
-/* global ReadableStream, AbortController, setTimeout, clearTimeout */
+/* global ReadableStream, WritableStream, AbortController, setTimeout, clearTimeout */
 
 // An abort must reject an operation which waits for data that never arrives or for a free worker, and it
 // must cancel the streams that are still being read.
@@ -15,6 +15,7 @@ async function test() {
 	try {
 		const data = await createZipFile();
 		await abortsTheBufferingOfVolumes(data);
+		await abortsAppendZip(data);
 		await cancelsTheVolumesWhenOneFails(data);
 		await cancelsTheUnreadVolumes(data);
 		await abortsAStalledReader(data);
@@ -31,6 +32,38 @@ async function createZipFile() {
 	await zipWriter.add("a.txt", new zip.TextReader(CONTENT));
 	await zipWriter.add("b.txt", new zip.TextReader(CONTENT));
 	return zipWriter.close();
+}
+
+async function abortsAppendZip(data) {
+	for (const before of [true, false]) {
+		const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		const controller = new AbortController();
+		let pulled, cancelled;
+		const readable = new ReadableStream({
+			pull(stream) {
+				pulled = true;
+				if (before) {
+					stream.enqueue(data);
+					stream.close();
+				} else {
+					controller.abort();
+				}
+			},
+			cancel() {
+				cancelled = true;
+			}
+		}, { highWaterMark: 0 });
+		if (before) {
+			controller.abort();
+		}
+		const append = writer.appendZip(readable, { readerOptions: { signal: controller.signal } });
+		await expectFailure(append, "buffering an appended stream");
+		assert(before ? !pulled : cancelled, "a pre-abort must skip the read and a later abort must cancel it");
+		await writer.appendZip(new zip.Uint8ArrayReader(data));
+		const reader = new zip.ZipReader(new zip.Uint8ArrayReader(await writer.close()), { strictness: "strict" });
+		assert((await reader.getEntries()).length == 2, "the writer must stay usable after an aborted append");
+		await reader.close();
+	}
 }
 
 async function abortsTheBufferingOfVolumes(data) {
@@ -71,9 +104,11 @@ async function abortsAStalledReader(data) {
 	const [entry] = await new zip.ZipReader(reader).getEntries();
 	reader.stalled = true;
 	const readController = new AbortController();
-	const content = entry.getData(new zip.TextWriter(), { signal: readController.signal });
+	let aborted;
+	const content = entry.getData(new WritableStream({ abort(reason) { aborted = reason; } }), { signal: readController.signal });
 	await abortLater(readController);
 	await expectFailure(content, "the local file header");
+	assert(aborted && aborted === await content.catch(error => error), "the local header abort must reach the destination");
 	const listController = new AbortController();
 	const entries = new zip.ZipReader(reader).getEntries({ signal: listController.signal });
 	await abortLater(listController);

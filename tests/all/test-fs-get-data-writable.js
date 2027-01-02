@@ -1,4 +1,4 @@
-/* global WritableStream, TextDecoder */
+/* global WritableStream, TextDecoder, URL, fetch */
 
 // Locks the writer forms accepted by `ZipFileEntry#getData` on an entry added to the filesystem
 // API: the declaration accepts a bare `WritableStream` and an object exposing a `writable`
@@ -19,9 +19,39 @@ async function test() {
 		await checkImportedReads(await fs.exportBlob(), {});
 		await checkImportedReads(await fs.exportBlob({ password: "secret" }), { password: "secret" });
 		await checkStreaming();
+		await checkEarlyFailures("lorem-encrypted.zip", {}, zip.ERR_ENCRYPTED);
+		await checkEarlyFailures("lorem-encrypted.zip", { password: "wrong" }, zip.ERR_INVALID_PASSWORD);
+		await checkEarlyFailures("lorem-bzip2.zip", {}, zip.ERR_UNSUPPORTED_COMPRESSION);
 	} finally {
 		await zip.terminateWorkers();
 	}
+}
+
+async function checkEarlyFailures(filename, options, message) {
+	const data = new Uint8Array(await (await fetch(new URL("../data/" + filename, import.meta.url))).arrayBuffer());
+	const reader = new zip.ZipReader(new zip.Uint8ArrayReader(data));
+	const [file] = await reader.getEntries();
+	const fs = new zip.ZipFS();
+	await fs.importUint8Array(data);
+	for (const entry of [fs.children[0], file]) {
+		for (const preventClose of [false, true]) {
+			let aborted;
+			const writable = new WritableStream({
+				abort(reason) {
+					aborted = reason;
+					throw new Error("destination cleanup failed");
+				}
+			});
+			const [result] = await Promise.allSettled([entry.getData({ writable }, { ...options, preventClose })]);
+			if (!result.reason || result.reason.message != message || writable.locked || aborted !== (preventClose ? undefined : result.reason)) {
+				throw new Error("unexpected destination state after " + message);
+			}
+			if (preventClose) {
+				await writable.getWriter().close();
+			}
+		}
+	}
+	await reader.close();
 }
 
 async function checkStreaming() {

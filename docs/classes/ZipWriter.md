@@ -166,8 +166,8 @@ and throws its error if it was not caught.
 
 > **appendZip**\<`ReaderType`\>(`reader`, `options?`): `Promise`\<`void`\>
 
-Adds the entries of an existing zip file into the current zip. This method can be called at any
-time, including between calls to [ZipWriter#add](#add) and repeatedly to merge several zip files.
+Adds the entries of an existing zip file into the current zip. Call it between calls to
+[ZipWriter#add](#add) or repeatedly to merge several zip files before finalization.
 
 #### Type Parameters
 
@@ -268,9 +268,13 @@ still be skipped by awaiting [ZipWriter#add](#add) and catching the error. Throw
 counts as reporting them: catching the error of this method and calling it again finalizes the
 zip file without the failed entries.
 
-Once the zip file has been finalized, calling this method again does nothing and returns the same
-content. Only a call that threw can be retried, which is what makes the salvage above possible.
-Concurrent calls share the same finalization and resolve to the same content.
+While waiting for pending entries, the writer still accepts new entries. Once it starts preparing
+the central directory, [ZipWriter#remove](#remove) returns `false` and [ZipWriter#add](#add) and
+[ZipWriter#appendZip](#appendzip) reject with [ERR\_ZIP\_WRITER\_CLOSED](../variables/ERR_ZIP_WRITER_CLOSED.md).
+
+If preparation fails, e.g. because [ZipWriterCloseOptions#signCentralDirectory](../interfaces/ZipWriterCloseOptions.md#signcentraldirectory) throws,
+the writer accepts entries again and closing can be retried. Once directory output starts,
+concurrent and later calls share the same result, including any error writing or closing the destination.
 
 ***
 

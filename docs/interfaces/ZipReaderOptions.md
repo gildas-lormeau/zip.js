@@ -255,9 +255,16 @@ tools.
 
 #### Remarks
 
-It only applies to the writable owned by the caller. It is ignored by the [Writer](../classes/Writer.md) instances
-returning the written data, such as [BlobWriter](../classes/BlobWriter.md) or [TextWriter](../classes/TextWriter.md), whose writable is
-created internally and must be closed for [Writer#getData](../classes/Writer.md#getdata) to resolve.
+For [FileEntry#getData](FileEntry.md#getdata) and [ZipFileEntry#getData](../classes/ZipFileEntry.md#getdata), a successful read closes a
+caller-supplied writable stream. A failed read aborts it with the read error, even if no bytes
+were written. Setting this option to `true` prevents both actions.
+[ZipReaderOptions#checkPasswordOnly](#checkpasswordonly) and [ZipReaderOptions#checkOverlappingEntryOnly](#checkoverlappingentryonly) leave
+the caller's stream untouched with [FileEntry#getData](FileEntry.md#getdata). [ZipFileEntry#getData](../classes/ZipFileEntry.md#getdata) ignores them
+and writes the content.
+
+Writers that return data, such as [BlobWriter](../classes/BlobWriter.md) and [TextWriter](../classes/TextWriter.md), manage their own
+streams and ignore this option. If the read fails before any output, the same writer can be
+used for another attempt. After a partial write, use a fresh writer.
 
 #### Default Value
 

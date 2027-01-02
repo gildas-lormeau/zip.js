@@ -198,6 +198,7 @@
 - [ERR\_WRITER\_SIZE\_NOT\_WRITABLE](variables/ERR_WRITER_SIZE_NOT_WRITABLE.md)
 - [ERR\_ZIP\_CRYPTO\_LAST\_MOD\_DATE](variables/ERR_ZIP_CRYPTO_LAST_MOD_DATE.md)
 - [ERR\_ZIP\_NOT\_EMPTY](variables/ERR_ZIP_NOT_EMPTY.md)
+- [ERR\_ZIP\_WRITER\_CLOSED](variables/ERR_ZIP_WRITER_CLOSED.md)
 - [~~fs~~](variables/fs.md)
 - [VERSION](variables/VERSION.md)
 - [WARNING\_APPENDED\_DATA](variables/WARNING_APPENDED_DATA.md)

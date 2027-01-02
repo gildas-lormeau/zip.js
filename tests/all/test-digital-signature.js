@@ -9,6 +9,7 @@ export { test };
 
 async function test() {
 	zip.configure({ useWebWorkers: false });
+	await testEmptyDirectory();
 	let signedDirectory;
 	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
 	await zipWriter.add("first.txt", new zip.TextReader(TEXT_CONTENT));
@@ -55,6 +56,19 @@ async function test() {
 		throw new Error("Digital signature record test failed");
 	}
 	await zip.terminateWorkers();
+}
+
+async function testEmptyDirectory() {
+	for (const zip64 of [false, true]) {
+		const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter(), { zip64 });
+		const data = await writer.close(undefined, { signCentralDirectory: () => SIGNATURE_DATA });
+		const reader = new zip.ZipReader(new zip.Uint8ArrayReader(data), { strictness: "strict", extractPrependedData: true });
+		const entries = await reader.getEntries();
+		await reader.close();
+		if (entries.length || reader.prependedData.length || !reader.digitalSignature || !equalArrays(reader.digitalSignature, SIGNATURE_DATA)) {
+			throw new Error("expected the signature of the empty directory");
+		}
+	}
 }
 
 async function testZip64() {

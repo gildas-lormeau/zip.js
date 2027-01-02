@@ -17,6 +17,7 @@ async function test() {
 		await checkCleanArchive();
 		await checkAppendedData();
 		await checkPrependedData();
+		await checkAdjustedPrefixes();
 		await checkPrependedCentralDirectory();
 		await checkArchiveExtraDataSignatureInEntryData();
 		await checkUnknownVersion();
@@ -55,6 +56,29 @@ async function checkAppendedData() {
 	const { reader } = await readEntries(data);
 	assertWarning(reader.warnings, zip.WARNING_APPENDED_DATA);
 	await assertStrictRejection(data, zip.WARNING_APPENDED_DATA);
+}
+
+async function checkAdjustedPrefixes() {
+	for (const length of [1, 2, 3, 4, JUNK_LENGTH]) {
+		const prefix = new Uint8Array(length).fill(42);
+		const empty = concat(prefix, await new zip.ZipWriter(new zip.Uint8ArrayWriter(), { offset: length }).close());
+		await assertStrictRejection(empty, zip.WARNING_PREPENDED_DATA);
+		const data = concat(prefix, await buildArchive({}, { offset: length }));
+		const source = new zip.Uint8ArrayReader(data);
+		const read = source.readUint8Array.bind(source);
+		source.readUint8Array = (offset, size) => {
+			assert(offset || size != 4, "a warning must not probe for a split marker");
+			return read(offset, size);
+		};
+		const reader = new zip.ZipReader(source);
+		await reader.getEntries();
+		await reader.close();
+		if (length == 4) {
+			assert(!reader.warnings.length, "a possible split marker must not warn");
+		} else {
+			assertWarning(reader.warnings, zip.WARNING_PREPENDED_DATA);
+		}
+	}
 }
 
 async function checkPrependedData() {

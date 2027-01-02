@@ -79,7 +79,10 @@ cannot be appended as-is: set [ZipReaderConstructorOptions#filenameValidation](G
 unusual filenames, [ZipReaderConstructorOptions#filenameEncoding](GetEntriesOptions.md#filenameencoding) to decode the filenames the
 duplicate check and the `filter` option see, and [ZipReaderConstructorOptions#password](ZipReaderOptions.md#password) to let
 `filter` read the data of encrypted entries with [FileEntry#getData](FileEntry.md#getdata). The bytes of the entries are copied
-as-is whatever the options are.
+as-is whatever the options are. The filter sees the normalized filename. Duplicate checks,
+the filter's second argument and [ZipWriter#remove](../classes/ZipWriter.md#remove) use the decoded filename before
+[GetEntriesOptions#normalizeFilename](GetEntriesOptions.md#normalizefilename) runs, since those bytes are copied unchanged.
+The reader's signal also cancels buffering of streamed input.
 
 The local file headers of the copied entries are compared with the central directory only when
 [ZipReaderConstructorOptions#strictness](ZipReaderOptions.md#strictness) is `"strict"`: the method then throws
