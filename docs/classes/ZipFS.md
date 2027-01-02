@@ -1108,6 +1108,11 @@ and restores any files, subdirectories and directory records it replaced. This a
 when [ZipDirectoryEntryImportOptions#duplicates](../interfaces/ZipDirectoryEntryImportOptions.md#duplicates) is set to `"keep-last"`. Errors thrown
 by a filter keep their original cause. [EntryError#entryName](../interfaces/EntryError.md#entryname) identifies the failing entry.
 
+The import methods of ZipFS replace the whole content of the filesystem. When several of them are
+in progress, the last one called wins: an older import still in progress throws an
+[ERR\_INVALID\_FS\_ENTRY](../variables/ERR_INVALID_FS_ENTRY.md) error instead of adding its entries. If all of them fail, the content from
+before the first one is restored.
+
 Passing a [ZipReader](ZipReader.md) instance is the way to read the data of the zip file itself, e.g. its
 [ZipReader#prependedData](ZipReader.md#prependeddata) or its [ZipReader#comment](ZipReader.md#comment) property, since the instance created
 otherwise is not exposed. Its options are used as defaults for the options passed here, and it must not
@@ -1189,8 +1194,8 @@ and the first path component starts with a letter followed by a colon or with a 
 
 > **remove**(`entry`): `void`
 
-Removes a [ZipEntry](ZipEntry.md) instance and its children. Entries from a different filesystem,
-a previous root or a rolled-back import are ignored.
+Removes a [ZipEntry](ZipEntry.md) instance and its children. The root, and entries from a different
+filesystem, a previous root or a rolled-back import are ignored.
 
 #### Parameters
 

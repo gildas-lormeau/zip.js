@@ -4701,6 +4701,11 @@ export class ZipDirectoryEntry extends ZipEntry {
    * when {@link ZipDirectoryEntryImportOptions#duplicates} is set to `"keep-last"`. Errors thrown
    * by a filter keep their original cause. {@link EntryError#entryName} identifies the failing entry.
    *
+   * The import methods of {@link ZipFS} replace the whole content of the filesystem. When several of them are
+   * in progress, the last one called wins: an older import still in progress throws an
+   * {@link ERR_INVALID_FS_ENTRY} error instead of adding its entries. If all of them fail, the content from
+   * before the first one is restored.
+   *
    * Passing a {@link ZipReader} instance is the way to read the data of the zip file itself, e.g. its
    * {@link ZipReader#prependedData} or its {@link ZipReader#comment} property, since the instance created
    * otherwise is not exposed. Its options are used as defaults for the options passed here, and it must not
@@ -5363,8 +5368,8 @@ export class ZipFS {
    */
   readonly children: ZipEntry[];
   /**
-   * Removes a {@link ZipEntry} instance and its children. Entries from a different filesystem,
-   * a previous root or a rolled-back import are ignored.
+   * Removes a {@link ZipEntry} instance and its children. The root, and entries from a different
+   * filesystem, a previous root or a rolled-back import are ignored.
    *
    * @param entry The {@link ZipEntry} instance to remove.
    */

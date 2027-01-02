@@ -63,6 +63,7 @@ async function test() {
 	await testPasswordsAtImport(source);
 	await testPasswordsOnRead(source);
 	await testPasswordsOnExport(source);
+	await testUndefinedOptions(source);
 	await testRequestPassword(source);
 	await testRequestPasswordGivesUp(source);
 	await testRequestPasswordOnExport(source);
@@ -103,6 +104,14 @@ async function testPasswordsOnExport(source) {
 	const fs = await importSource(source, {});
 	const exported = await withTimeout(fs.exportBlob({ password: EXPORT_PASSWORD, readerOptions: { passwords: PASSWORDS } }), "export with passwords");
 	await checkContent(await importSource(exported, { password: EXPORT_PASSWORD }), {});
+}
+
+// an option set to undefined must not discard the one passed to the import
+async function testUndefinedOptions(source) {
+	const options = { passwords: undefined, requestPassword: undefined };
+	await checkContent(await importSource(source, { passwords: PASSWORDS }), options);
+	const exported = await withTimeout((await importSource(source, { passwords: PASSWORDS })).exportBlob({ readerOptions: options }), "export with undefined passwords");
+	await checkContent(await importSource(exported, {}), {});
 }
 
 async function testRequestPassword(source) {

@@ -20,6 +20,7 @@ async function test() {
 		await testEntries();
 		await testReaderOptions();
 		await testReaderOptionsAreDefaults();
+		await testUndefinedOptions();
 	} finally {
 		await zip.terminateWorkers();
 	}
@@ -49,6 +50,21 @@ async function testEntries() {
 	if (text != TEXT_CONTENT) {
 		throw new Error("the content of the imported entry is corrupted");
 	}
+}
+
+// an option set to undefined must not discard the one of the ZipReader instance
+async function testUndefinedOptions() {
+	const data = await createArchive();
+	const contents = [];
+	for (const options of [{}, { passThrough: undefined, maxAppendedDataSize: undefined }]) {
+		const zipFs = new zip.ZipFS();
+		await zipFs.importZip(new zip.ZipReader(new zip.Uint8ArrayReader(data), { maxAppendedDataSize: APPENDED_DATA.length, passThrough: true }), options);
+		contents.push(await zipFs.find(DIRECTORY_NAME + "/" + FILENAME).getUint8Array());
+	}
+	if (contents[0].length >= TEXT_CONTENT.length) {
+		throw new Error("expected the compressed data of the entry");
+	}
+	assertBytesEqual("compressed data", contents[1], contents[0]);
 }
 
 async function testReaderOptions() {

@@ -1,4 +1,4 @@
-/* global Blob, TransformStream */
+/* global Blob, TransformStream, AbortController */
 
 import * as zip from "../zip-lib.js";
 import { readTextFromReadable } from "../stream-helpers.js";
@@ -21,5 +21,64 @@ async function test() {
 	await zip.terminateWorkers();
 	if (text != TEXT_CONTENT) {
 		throw new Error("unexpected entry content");
+	}
+	await testUnreadStreams();
+	await zip.terminateWorkers();
+}
+
+// an operation which stops before reading the stream must leave it available for the next one
+async function testUnreadStreams() {
+	const error = new Error("stopped");
+	const failures = [
+		fs => fs.exportBlob({ level: 12 }),
+		fs => fs.exportBlob({ lastModDate: 0 }),
+		fs => {
+			const controller = new AbortController();
+			return fs.exportBlob({ signal: controller.signal, onstart: () => controller.abort() });
+		},
+		fs => fs.exportZip(new FailingWriter(error)),
+		(fs, entry) => entry.getData(new FailingWriter(error))
+	];
+	for (const fail of failures) {
+		const fs = new zip.ZipFS();
+		const entry = fs.addReadable(FILENAME, new Blob([TEXT_CONTENT]).stream());
+		if (!await captureError(() => fail(fs, entry))) {
+			throw new Error("expected the operation to fail");
+		}
+		const importedFS = new zip.ZipFS();
+		await importedFS.importBlob(await fs.exportBlob());
+		if (await importedFS.find(FILENAME).getText() != TEXT_CONTENT) {
+			throw new Error("unexpected content after a failed operation");
+		}
+		const consumedError = await captureError(() => fs.exportBlob());
+		if (!consumedError || consumedError.message != zip.ERR_READABLE_CONSUMED) {
+			throw new Error("expected a stream read once to be rejected");
+		}
+	}
+	const fs = new zip.ZipFS();
+	fs.addReadable(FILENAME, new Blob([TEXT_CONTENT]).stream());
+	const errors = await Promise.all([1, 2].map(() => captureError(() => fs.exportBlob())));
+	if (errors[0] || !errors[1] || errors[1].message != zip.ERR_READABLE_CONSUMED) {
+		throw new Error("expected only the first of two simultaneous exports to read the stream");
+	}
+}
+
+async function captureError(operation) {
+	try {
+		await operation();
+	} catch (error) {
+		return error;
+	}
+}
+
+class FailingWriter extends zip.BlobWriter {
+
+	constructor(error) {
+		super();
+		this.error = error;
+	}
+
+	async init() {
+		throw this.error;
 	}
 }

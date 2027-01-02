@@ -8,6 +8,7 @@ async function test() {
 	zip.configure({ chunkSize: 128, useWebWorkers: true });
 	await staleEntriesAfterImport();
 	await staleEntriesAfterRollback();
+	rootIsNotRemoved();
 	const fs = new zip.ZipFS();
 	const directory = fs.addDirectory("dir");
 	const subDirectory = directory.addDirectory("sub");
@@ -65,6 +66,15 @@ async function staleEntriesAfterImport() {
 	fs.move(clone, fs.root);
 	if (fs.find("copy/current") !== clone.children[0] || fs.getById(clone.children[0].id) !== clone.children[0]) {
 		throw new Error("a detached clone must still be movable");
+	}
+}
+
+function rootIsNotRemoved() {
+	const fs = new zip.ZipFS();
+	const file = fs.addText("file.txt", TEXT_CONTENT);
+	fs.remove(fs.root);
+	if (fs.getById(fs.root.id) !== fs.root || fs.getById(file.id) !== file || fs.find("file.txt") !== file) {
+		throw new Error("removing the root must be ignored");
 	}
 }
 

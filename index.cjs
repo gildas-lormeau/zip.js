@@ -230,7 +230,7 @@ const ABORT_ERROR_NAME$1 = "AbortError";
 const ABORT_EVENT_TYPE$1 = "abort";
 
 function getDefinedOptions(options) {
-	return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== UNDEFINED_VALUE));
+	return Object.fromEntries(Object.entries(options || {}).filter(([, value]) => value !== UNDEFINED_VALUE));
 }
 
 function checkFunctionOption(value) {
@@ -10990,6 +10990,7 @@ const ABORT_ERROR_NAME = "AbortError";
 const EMPTY_RAW_PASSWORD = new Uint8Array(0);
 const TREE_ID = Symbol();
 const CHILD_NAMES = new WeakMap();
+const FAILED_IMPORTS = new WeakMap();
 const ENTRY_NAME = Symbol();
 const FALSE_ACCEPT_ERRORS = new Set([ERR_INVALID_CRC32, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_COMPRESSED_DATA, ERR_INVALID_AUTHENTICATION_CODE]);
 const DIRECTORY_METADATA_OPTIONS = [
@@ -11140,7 +11141,7 @@ class ZipFileEntry extends ZipEntry {
 				await toCompatibleReadable(readable).pipeTo(toCompatibleWritable(writer.writable), { signal, preventClose, preventAbort: preventClose });
 				return writer.getData ? writer.getData() : writer.writable;
 			} finally {
-				if (imported) {
+				if (reader.dispose) {
 					reader.dispose();
 				}
 			}
@@ -11349,9 +11350,11 @@ class ZipDirectoryEntry extends ZipEntry {
 	}
 
 	async importZip(reader, options = {}) {
-		checkTree(this.fs, this);
+		const { fs } = this;
+		checkTree(fs, this);
+		const fsEntries = fs.entries;
 		const suppliedReader = reader && typeof reader.getEntries == FUNCTION_TYPE;
-		options = Object.assign({}, suppliedReader && reader.options, options);
+		options = Object.assign({}, suppliedReader && reader.options, getDefinedOptions(options));
 		const signal = checkSignalOption(options.signal);
 		throwIfAborted(signal);
 		const { onprogress } = options;
@@ -11366,9 +11369,9 @@ class ZipDirectoryEntry extends ZipEntry {
 		const passwordState = { known: [] };
 		const entries = await zipReader.getEntries(Object.assign({}, options, { signal, onprogress, [GET_LOCAL_METADATA]: true }));
 		throwIfAborted(signal);
-		const { fs } = this;
+		checkTree(fs, this);
 		const { entryIdCounter } = fs;
-		const entriesLength = fs.entries.length;
+		const entriesLength = fsEntries.length;
 		const removedEntries = [];
 		const directoryRecords = new Map();
 		for (const entry of entries) {
@@ -11376,6 +11379,7 @@ class ZipDirectoryEntry extends ZipEntry {
 			try {
 				const include = !filter || await filter(entry);
 				throwIfAborted(signal);
+				checkTree(fs, this);
 				if (!include) {
 					continue;
 				}
@@ -11483,18 +11487,18 @@ class ZipDirectoryEntry extends ZipEntry {
 
 		function rollback() {
 			for (const importedEntry of importedEntries.reverse()) {
-				fs.remove(importedEntry);
+				removeEntry(fsEntries, importedEntry);
 				importedEntry[TREE_ID] = UNDEFINED_VALUE;
 			}
 			for (const { entry: child, parent, index } of removedEntries.reverse()) {
 				attach(parent, child, index);
-				registerEntries(fs, child);
+				registerEntries(fsEntries, child);
 			}
 			for (const [directory, data] of directoryRecords) {
 				directory.data = data;
 			}
-			if (fs.entryIdCounter == entryIdCounter + importedEntries.length) {
-				fs.entries.length = entriesLength;
+			if (fs.entries == fsEntries && fs.entryIdCounter == entryIdCounter + importedEntries.length) {
+				fsEntries.length = entriesLength;
 				fs.entryIdCounter = entryIdCounter;
 			}
 		}
@@ -11511,13 +11515,23 @@ class ZipDirectoryEntry extends ZipEntry {
 		const signal = checkSignalOption(options.signal === UNDEFINED_VALUE && zipWriterProvided && writer.options ? writer.options.signal : options.signal);
 		const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter), signal);
 		throwIfAborted(signal);
-		const [readers] = await Promise.all([
-			initReaders(zipEntry, selectedEntries, readerOptions),
-			zipWriterProvided ? UNDEFINED_VALUE : initStream(writer)
-		]);
-		const zipWriter = zipWriterProvided ? writer : new ZipWriter(writer, options);
-		const totalSize = getSelectedSize(selectedEntries, child => child.directory ? 0 : getExtractedSize(child, readerOptions));
-		await exportZip(zipWriter, zipEntry, selectedEntries, totalSize, options, readers);
+		const readers = new Map();
+		let zipWriter;
+		try {
+			await Promise.all([
+				initReaders(zipEntry, selectedEntries, readerOptions, readers),
+				zipWriterProvided ? UNDEFINED_VALUE : initStream(writer)
+			]);
+			zipWriter = zipWriterProvided ? writer : new ZipWriter(writer, options);
+			const totalSize = getSelectedSize(selectedEntries, child => child.directory ? 0 : getExtractedSize(child, readerOptions));
+			await exportZip(zipWriter, zipEntry, selectedEntries, totalSize, options, readers);
+		} finally {
+			for (const reader of readers.values()) {
+				if (reader.dispose) {
+					reader.dispose();
+				}
+			}
+		}
 		if (zipWriterProvided) {
 			return zipWriter;
 		}
@@ -11609,16 +11623,9 @@ class ZipFS {
 	}
 
 	remove(entry) {
-		if (entry[TREE_ID] !== this.root[TREE_ID]) {
-			return;
+		if (entry[TREE_ID] === this.root[TREE_ID] && entry != this.root) {
+			removeEntry(this.entries, entry);
 		}
-		detach(entry);
-		for (const removedEntry of walkTree(entry)) {
-			if (this.entries[removedEntry.id] === removedEntry) {
-				this.entries[removedEntry.id] = null;
-			}
-		}
-		entry.parent = UNDEFINED_VALUE;
 	}
 
 	move(entry, destination) {
@@ -11817,7 +11824,16 @@ function getReadableReader(readable) {
 			throw new Error(ERR_READABLE_CONSUMED);
 		}
 		consumed = true;
-		return { readable };
+		let read;
+		return {
+			get readable() {
+				read = true;
+				return readable;
+			},
+			dispose() {
+				consumed = read;
+			}
+		};
 	};
 }
 
@@ -11831,7 +11847,7 @@ function getZipBlobReader(options, passwordState) {
 		}
 
 		getData(writer) {
-			const readerOptions = Object.assign({}, options, this.options);
+			const readerOptions = Object.assign({}, options, getDefinedOptions(this.options));
 			const { checkOverlappingEntry, checkOverlappingEntryOnly } = readerOptions;
 			return readEntryData(this.entry, Object.assign(readerOptions, {
 				passThrough: getPassThrough(options, this.options),
@@ -11893,16 +11909,14 @@ function createProgressReadable(zipEntry, reader, options, signal) {
 	}
 }
 
-async function initReaders(entry, selectedEntries, options) {
+async function initReaders(entry, selectedEntries, options, readers) {
 	const fileEntries = Array.from(selectedEntries).filter(child => !child.directory && !(child.data instanceof Entry));
-	const readers = new Map();
 	await Promise.all(fileEntries.map(async child => {
 		const reader = child.reader = createReader(child.Reader, child.data, options);
 		readers.set(child, reader);
 		await initEntryReader(reader, child, entry);
 		updateReaderSize(child, reader);
 	}));
-	return readers;
 }
 
 async function initEntryReader(reader, child, entry) {
@@ -12366,13 +12380,14 @@ async function addFileSystemHandle(zipEntry, handle, options) {
 	const signal = checkSignalOption(options.signal);
 	delete options.filter;
 	delete options.signal;
+	const { entries } = zipEntry.fs;
 	const addedEntries = [];
 	try {
 		await addFile(zipEntry, handle);
 		throwIfAborted(signal);
 		return addedEntries;
 	} catch (error) {
-		addedEntries.reverse().forEach(addedEntry => zipEntry.fs.remove(addedEntry));
+		addedEntries.reverse().forEach(addedEntry => removeEntry(entries, addedEntry));
 		throw error;
 	}
 
@@ -12429,7 +12444,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	const abortController = new AbortController();
 	const { signal } = abortController;
 	const sourceSignal = checkSignalOption(readerOptions && readerOptions.signal !== UNDEFINED_VALUE ? readerOptions.signal : options.signal);
-	const getDataOptions = Object.assign({}, options, readerOptions, {
+	const getDataOptions = Object.assign({}, options, getDefinedOptions(readerOptions), {
 		signal,
 		filter: UNDEFINED_VALUE,
 		onstart: UNDEFINED_VALUE,
@@ -12627,12 +12642,19 @@ function findByRelativeName(root, fullname) {
 }
 
 async function resetAndImport(fs, importFunction) {
-	const { entries, entryIdCounter, root } = fs;
+	let previousState = { entries: fs.entries, entryIdCounter: fs.entryIdCounter, root: fs.root };
 	resetFS(fs);
+	const { root } = fs;
 	try {
-		return await importFunction(fs.root);
+		return await importFunction(root);
 	} catch (error) {
-		Object.assign(fs, { entries, entryIdCounter, root });
+		FAILED_IMPORTS.set(root, previousState);
+		if (fs.root == root) {
+			while (FAILED_IMPORTS.has(previousState.root)) {
+				previousState = FAILED_IMPORTS.get(previousState.root);
+			}
+			Object.assign(fs, previousState);
+		}
 		throw error;
 	}
 }
@@ -12674,10 +12696,20 @@ function collectChildren(directory, recursive) {
 	return children;
 }
 
-function registerEntries(fs, entry) {
+function registerEntries(entries, entry) {
 	for (const registeredEntry of walkTree(entry)) {
-		fs.entries[registeredEntry.id] = registeredEntry;
+		entries[registeredEntry.id] = registeredEntry;
 	}
+}
+
+function removeEntry(entries, entry) {
+	detach(entry);
+	for (const removedEntry of walkTree(entry)) {
+		if (entries[removedEntry.id] === removedEntry) {
+			entries[removedEntry.id] = null;
+		}
+	}
+	entry.parent = UNDEFINED_VALUE;
 }
 
 function addChild(parent, name, params, directory) {
@@ -12764,7 +12796,7 @@ function moveEntry(entry, parent, name) {
 	if (parent != entry.parent) {
 		detach(entry);
 		attach(parent, entry);
-		registerEntries(entry.fs, entry);
+		registerEntries(entry.fs.entries, entry);
 	}
 	entry.name = name;
 }

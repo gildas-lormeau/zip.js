@@ -236,7 +236,7 @@
 	const ABORT_EVENT_TYPE$1 = "abort";
 
 	function getDefinedOptions(options) {
-		return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== UNDEFINED_VALUE));
+		return Object.fromEntries(Object.entries(options || {}).filter(([, value]) => value !== UNDEFINED_VALUE));
 	}
 
 	function checkFunctionOption(value) {

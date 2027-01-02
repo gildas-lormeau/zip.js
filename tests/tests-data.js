@@ -186,6 +186,7 @@ export default ([
 	{ title: "Filesystem find (verbatim slash name)", script: "./test-fs-find-slash-name.js" },
 	{ title: "Filesystem HTTP import", script: "./test-fs-http-import.js" },
 	{ title: "Filesystem import edge cases", script: "./test-fs-import-edge-cases.js" },
+	{ title: "Filesystem concurrent imports", script: "./test-fs-concurrent-imports.js" },
 	{ title: "Filesystem child names", script: "./test-fs-child-names.js" },
 	{ title: "Filesystem unsafe names", script: "./test-fs-unsafe-names.js" },
 	{ title: "Filesystem duplicate filenames", script: "./test-fs-duplicates.js" },
