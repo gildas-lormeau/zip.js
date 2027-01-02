@@ -1,6 +1,6 @@
 # Security guide for zip.js
 
-Treat the archive bytes, decoded names, declared sizes, comments and file attributes as untrusted. Keep configuration, code, credentials and destination handles under application control. The tables describe the [public API](index.d.ts) in zip.js 2.39.0 with default options unless stated otherwise. The linked tests exercise specific behaviors. Application policies depend on the host and the intended use of the files.
+Treat the archive bytes, decoded names, declared sizes, comments and file attributes as untrusted. Keep configuration, code, credentials and destination handles under application control. The tables describe the [public API](index.d.ts) in zip.js 2.40.0 with default options unless stated otherwise. The linked tests exercise specific behaviors. Application policies depend on the host and the intended use of the files.
 
 ## Reading an upload
 
