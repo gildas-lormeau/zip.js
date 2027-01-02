@@ -81,4 +81,10 @@ duplicate check and the `filter` option see, and [ZipReaderConstructorOptions#pa
 `filter` read the data of encrypted entries with [FileEntry#getData](FileEntry.md#getdata). The bytes of the entries are copied
 as-is whatever the options are.
 
+The local file headers of the copied entries are compared with the central directory only when
+[ZipReaderConstructorOptions#strictness](ZipReaderOptions.md#strictness) is `"strict"`: the method then throws
+[ERR\_AMBIGUOUS\_ARCHIVE](../variables/ERR_AMBIGUOUS_ARCHIVE.md) if they disagree and leaves the current zip unchanged. Otherwise, such an entry is
+copied although [FileEntry#getData](FileEntry.md#getdata) may reject it. To check it, call [FileEntry#getData](FileEntry.md#getdata) in `filter`
+with [ZipReaderOptions#checkOverlappingEntryOnly](ZipReaderOptions.md#checkoverlappingentryonly) set to `true`.
+
 A value which is neither an object nor unset throws an [ERR\_INVALID\_READER\_OPTIONS](../variables/ERR_INVALID_READER_OPTIONS.md) error.

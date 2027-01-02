@@ -233,6 +233,7 @@
 	const ERR_INVALID_READER_OPTIONS = "Invalid readerOptions (must be an object)";
 	const ERR_ABORTED = "The operation was aborted";
 	const ABORT_ERROR_NAME$1 = "AbortError";
+	const ABORT_EVENT_TYPE$1 = "abort";
 
 	function checkFunctionOption(value) {
 		if (value && typeof value != FUNCTION_TYPE) {
@@ -258,8 +259,38 @@
 
 	function throwIfAborted(signal) {
 		if (signal && signal.aborted) {
-			throw signal.reason === UNDEFINED_VALUE ? new DOMException(ERR_ABORTED, ABORT_ERROR_NAME$1) : signal.reason;
+			throw getAbortReason(signal.reason);
 		}
+	}
+
+	function listenAbort(signal, onabort) {
+		if (!signal) {
+			return () => { };
+		}
+		const listener = () => onabort(getAbortReason(signal.reason));
+		if (signal.aborted) {
+			listener();
+			return () => { };
+		}
+		signal.addEventListener(ABORT_EVENT_TYPE$1, listener);
+		return () => signal.removeEventListener(ABORT_EVENT_TYPE$1, listener);
+	}
+
+	function rejectOnAbort(promise, signal) {
+		return signal ? new Promise((resolve, reject) => {
+			const stopListening = listenAbort(signal, reject);
+			promise.then(result => {
+				stopListening();
+				resolve(result);
+			}, error => {
+				stopListening();
+				reject(error);
+			});
+		}) : promise;
+	}
+
+	function getAbortReason(reason) {
+		return reason === UNDEFINED_VALUE ? new DOMException(ERR_ABORTED, ABORT_ERROR_NAME$1) : reason;
 	}
 
 	function checkPasswordOption(password, rawPassword) {
@@ -1774,6 +1805,37 @@
 				}
 			},
 			cancel(reason) {
+				return reader.cancel(reason);
+			}
+		});
+	}
+
+	function toAbortableReadable(readable, signal) {
+		const reader = readable.getReader();
+		let stopListening;
+		return new ReadableStream({
+			start(controller) {
+				stopListening = listenAbort(signal, reason => {
+					controller.error(reason);
+					reader.cancel(reason).catch(() => { });
+				});
+			},
+			async pull(controller) {
+				try {
+					const { value, done } = await reader.read();
+					if (done) {
+						stopListening();
+						controller.close();
+					} else {
+						controller.enqueue(value);
+					}
+				} catch (error) {
+					stopListening();
+					throw error;
+				}
+			},
+			cancel(reason) {
+				stopListening();
 				return reader.cancel(reason);
 			}
 		});
@@ -3373,8 +3435,17 @@
 				pool.push(workerData);
 				return new CodecWorker(workerData, stream, workerOptions, onTaskFinished);
 			} else {
-				return new Promise(resolve => {
-					pendingRequests.push({ resolve, stream, workerOptions });
+				return new Promise((resolve, reject) => {
+					const request = { resolve, stream, workerOptions };
+					pendingRequests.push(request);
+					request.stopListening = listenAbort(workerOptions.streamOptions.signal, reason => {
+						pendingRequests.splice(pendingRequests.indexOf(request), 1);
+						if (!pendingRequests.length) {
+							clearStarvationTimeout();
+						}
+						stream.readable.cancel(reason).catch(() => { });
+						reject(reason);
+					});
 					starvationDelay = config.workerStarvationTimeout;
 					armStarvationTimeout();
 				});
@@ -3387,7 +3458,7 @@
 				workerData.terminated = false;
 				return runPendingRequestsInline();
 			} else if (pendingRequests.length) {
-				const [{ resolve, stream, workerOptions }] = pendingRequests.splice(0, 1);
+				const [{ resolve, stream, workerOptions }] = takePendingRequests(1);
 				resolve(new CodecWorker(workerData, stream, workerOptions, onTaskFinished));
 				armStarvationTimeout();
 			} else if (workerData.worker) {
@@ -3397,6 +3468,12 @@
 				pool = pool.filter(data => data != workerData);
 			}
 		}
+	}
+
+	function takePendingRequests(count) {
+		const requests = pendingRequests.splice(0, count);
+		requests.forEach(({ stopListening }) => stopListening());
+		return requests;
 	}
 
 	function resolveCodecURI(codecURI, baseURI) {
@@ -3423,14 +3500,14 @@
 	function onWorkerStarvation() {
 		starvationTimeout = null;
 		if (pendingRequests.length) {
-			const [{ resolve, stream, workerOptions }] = pendingRequests.splice(0, 1);
+			const [{ resolve, stream, workerOptions }] = takePendingRequests(1);
 			resolve(new CodecWorker({}, stream, getInlineWorkerOptions(workerOptions), onInlineTaskFinished));
 			armStarvationTimeout();
 		}
 	}
 
 	function runPendingRequestsInline() {
-		const tasks = pendingRequests.splice(0).map(({ resolve, stream, workerOptions }) => new Promise(resolveTask => {
+		const tasks = takePendingRequests(pendingRequests.length).map(({ resolve, stream, workerOptions }) => new Promise(resolveTask => {
 			resolve(new CodecWorker({}, stream, getInlineWorkerOptions(workerOptions), () => {
 				onInlineTaskFinished();
 				resolveTask();
@@ -3630,6 +3707,7 @@
 	const HTTP_RANGE_UNIT = "bytes";
 	const DEFAULT_BUFFER_SIZE = 256 * 1024;
 	const DEFAULT_MAXIMUM_RANGE_SIZE = 16 * 1024 * 1024;
+	const END_OF_CENTRAL_DIR_SEARCH_LENGTH = END_OF_CENTRAL_DIR_LENGTH + MAX_16_BITS;
 
 	const PROPERTY_NAME_WRITABLE = "writable";
 	const DISK_BOUNDARY = Symbol();
@@ -4010,14 +4088,19 @@
 			combineSizeEocd
 		} = httpReader;
 		if (isHttpFamily(url) && (useRangeHeader || forceRangeRequests) && (typeof preventHeadRequest == UNDEFINED_TYPE || preventHeadRequest)) {
-			const response = await sendRequest(HTTP_METHOD_GET, httpReader, getRangeHeaders(httpReader, combineSizeEocd ? -65557 : undefined));
+			const response = await sendRequest(HTTP_METHOD_GET, httpReader, getRangeHeaders(httpReader, combineSizeEocd ? -END_OF_CENTRAL_DIR_SEARCH_LENGTH : undefined));
 			const acceptRanges = response.headers.get(HTTP_HEADER_ACCEPT_RANGES);
 			if (!forceRangeRequests && (!acceptRanges || acceptRanges.toLowerCase() != HTTP_RANGE_UNIT)) {
+				cancelResponse(response);
 				throw new Error(ERR_HTTP_RANGE);
 			} else {
 				let eocdCache;
 				if (combineSizeEocd && response.status == 206) {
-					eocdCache = new Uint8Array(await response.arrayBuffer());
+					eocdCache = await readResponseData(response, END_OF_CENTRAL_DIR_SEARCH_LENGTH);
+				} else if (response.status == 206) {
+					await readResponseData(response, 1).catch(() => { });
+				} else {
+					cancelResponse(response);
 				}
 				setResourceValidators(httpReader, response);
 				const contentSize = getContentRangeSize(response);
@@ -4055,17 +4138,9 @@
 					return eocdCache.slice(cacheIndex, cacheIndex + length);
 				}
 				const response = await sendRequest(HTTP_METHOD_GET, httpReader, getRangeHeaders(httpReader, index, length));
-				if (response.status != 206) {
-					throw new Error(ERR_HTTP_RANGE);
-				}
-				const rangeStart = getContentRangeOffset(response);
-				if (rangeStart !== UNDEFINED_VALUE && rangeStart != index) {
-					throw new Error(ERR_HTTP_RANGE);
-				}
-				checkResourceValidators(httpReader, response);
-				setResourceValidators(httpReader, response);
-				const data = new Uint8Array(await response.arrayBuffer());
-				if (data.length != length) {
+				checkRangeResponse(httpReader, response, index);
+				const data = await readResponseData(response, length);
+				if (!data || data.length != length) {
 					throw new Error(ERR_HTTP_RANGE);
 				}
 				return data;
@@ -4079,8 +4154,62 @@
 		}
 	}
 
+	function checkRangeResponse(httpReader, response, offset) {
+		try {
+			const rangeStart = getContentRangeOffset(response);
+			if (response.status != 206 || (rangeStart !== UNDEFINED_VALUE && rangeStart != offset)) {
+				throw new Error(ERR_HTTP_RANGE);
+			}
+			checkResourceValidators(httpReader, response);
+		} catch (error) {
+			cancelResponse(response);
+			throw error;
+		}
+		setResourceValidators(httpReader, response);
+	}
+
+	async function readResponseData(response, maximumLength) {
+		const { body } = response;
+		if (!body) {
+			return new Uint8Array(await response.arrayBuffer());
+		}
+		const bodyReader = body.getReader();
+		const chunks = [];
+		let length = 0;
+		for (; ;) {
+			const { value, done } = await bodyReader.read();
+			if (done) {
+				break;
+			}
+			length += value.length;
+			if (length > maximumLength) {
+				bodyReader.cancel().catch(() => { });
+				return;
+			}
+			chunks.push(value);
+		}
+		const data = new Uint8Array(length);
+		let offset = 0;
+		chunks.forEach(chunk => {
+			data.set(chunk, offset);
+			offset += chunk.length;
+		});
+		return data;
+	}
+
+	async function cancelResponse({ body }) {
+		if (body) {
+			try {
+				await body.cancel();
+			} catch {
+				// ignored
+			}
+		}
+	}
+
 	function createRangeReadable(httpReader, offset, size) {
 		let bodyReader;
+		let cancelled;
 		let windowOffset = offset;
 		let windowRemainingLength = 0;
 		let remainingLength = size;
@@ -4092,16 +4221,20 @@
 				if (!bodyReader) {
 					await openWindow();
 				}
-				const { value, done } = await bodyReader.read();
-				if (done) {
-					throw new Error(ERR_HTTP_RANGE);
+				if (cancelled) {
+					return;
 				}
+				let value, done;
+				do {
+					({ value, done } = await bodyReader.read());
+					if (done) {
+						throw new Error(ERR_HTTP_RANGE);
+					}
+				} while (!value.length);
 				const chunk = value.length > windowRemainingLength ? value.subarray(0, windowRemainingLength) : value;
 				windowRemainingLength -= chunk.length;
 				remainingLength -= chunk.length;
-				if (chunk.length) {
-					controller.enqueue(chunk);
-				}
+				controller.enqueue(chunk);
 				if (!windowRemainingLength) {
 					await closeWindow();
 					if (!remainingLength) {
@@ -4110,6 +4243,7 @@
 				}
 			},
 			cancel(reason) {
+				cancelled = true;
 				return bodyReader && bodyReader.cancel(reason);
 			}
 		});
@@ -4117,15 +4251,11 @@
 		async function openWindow() {
 			const windowLength = Math.min(httpReader.maximumRangeSize, remainingLength);
 			const response = await sendFetchRequest(HTTP_METHOD_GET, httpReader, getRangeHeaders(httpReader, windowOffset, windowLength));
-			if (response.status != 206) {
-				throw new Error(ERR_HTTP_RANGE);
+			if (cancelled) {
+				cancelResponse(response);
+				return;
 			}
-			const rangeStart = getContentRangeOffset(response);
-			if (rangeStart !== UNDEFINED_VALUE && rangeStart != windowOffset) {
-				throw new Error(ERR_HTTP_RANGE);
-			}
-			checkResourceValidators(httpReader, response);
-			setResourceValidators(httpReader, response);
+			checkRangeResponse(httpReader, response, windowOffset);
 			windowOffset += windowLength;
 			windowRemainingLength = windowLength;
 			bodyReader = response.body.getReader();
@@ -4241,6 +4371,7 @@
 		if (response.status >= MIN_SUCCESS_HTTP_STATUS && response.status <= MAX_SUCCESS_HTTP_STATUS) {
 			return response;
 		} else {
+			cancelResponse(response);
 			throw response.status == 416 ? new Error(ERR_HTTP_RANGE) : new Error(ERR_HTTP_STATUS + (response.statusText || response.status));
 		}
 	}
@@ -4379,16 +4510,33 @@
 			this.readers = readers;
 		}
 
-		async init() {
+		async init(_initSize, signal) {
 			const reader = this;
-			reader.lastDiskNumber = 0;
-			const readers = reader.readers = await Promise.all(reader.readers.map(initDiskReader));
-			reader.diskOffsets = readers.map(diskReader => {
-				const diskOffset = reader.size;
-				reader.size += diskReader.size;
+			const abortController = new AbortController();
+			const stopListening = listenAbort(signal, reason => abortController.abort(reason));
+			let readers;
+			try {
+				readers = await Promise.all(reader.readers.map(diskReader => initDiskReader(diskReader, abortController.signal)));
+			} catch (error) {
+				abortController.abort(error);
+				throw error;
+			} finally {
+				stopListening();
+			}
+			let size = 0;
+			const diskOffsets = readers.map(diskReader => {
+				const diskOffset = size;
+				size += diskReader.size;
 				return diskOffset;
 			});
+			Object.assign(reader, { readers, diskOffsets, size, lastDiskNumber: 0 });
 			super.init();
+		}
+
+		async cancelUnreadDisks() {
+			if (!this.initialized) {
+				await Promise.all(this.readers.map(diskReader => cancelUnreadStream(new GenericReader(diskReader))));
+			}
 		}
 
 		getDiskOffset(diskNumber) {
@@ -4571,19 +4719,27 @@
 		return protocol == "http:" || protocol == "https:";
 	}
 
-	async function initStream(stream, initSize) {
+	async function initStream(stream, initSize, signal) {
 		if (stream.init && !stream.initialized) {
-			await stream.init(initSize);
+			await stream.init(initSize, signal);
 		} else {
 			return Promise.resolve();
 		}
 	}
 
-	async function initDiskReader(diskReader) {
+	async function cancelUnreadStream(reader) {
+		if (reader instanceof SplitDataReader) {
+			await reader.cancelUnreadDisks();
+		} else if (!reader.readUint8Array && reader.readable && !reader.readable.locked) {
+			await reader.readable.cancel();
+		}
+	}
+
+	async function initDiskReader(diskReader, signal) {
 		diskReader = new GenericReader(diskReader);
 		await initStream(diskReader);
 		if (diskReader.size === UNDEFINED_VALUE || !diskReader.readUint8Array) {
-			diskReader = new BlobReader(await streamToBlob(diskReader.readable));
+			diskReader = new BlobReader(await streamToBlob(toAbortableReadable(toCompatibleReadable(diskReader.readable), signal)));
 			await initStream(diskReader);
 		}
 		return diskReader;
@@ -4916,521 +5072,16 @@
 		}
 
 		async* getEntriesGenerator(options = {}) {
-			const zipReader = this;
-			const signal = checkSignalOption(getOptionValue$1(zipReader, options, OPTION_SIGNAL));
+			const signal = checkSignalOption(getOptionValue$1(this, options, OPTION_SIGNAL));
 			throwIfAborted(signal);
-			let { reader } = zipReader;
-			await initStream(reader);
-			throwIfAborted(signal);
-			if (reader.size === UNDEFINED_VALUE || !reader.readUint8Array) {
-				const readable = signal ? toCompatibleReadable(reader.readable).pipeThrough(new TransformStream(), { signal }) : reader.readable;
-				reader = new BlobReader(await streamToBlob(readable));
-				await initStream(reader);
-				throwIfAborted(signal);
-			}
-			if (reader.size < END_OF_CENTRAL_DIR_LENGTH) {
-				throw new Error(ERR_BAD_FORMAT);
-			}
-			const warnings = zipReader.warnings = [];
-			const strictness = getStrictness(options, zipReader.options);
-			const checkAmbiguity = strictness == STRICTNESS_STRICT;
-			const rejectAmbiguousEndOfDirectory = strictness != STRICTNESS_TOLERANT;
-			const maxAppendedDataSize = getMaxAppendedDataSize(getOptionValue$1(zipReader, options, OPTION_MAX_APPENDED_DATA_SIZE), strictness);
-			const filenameValidation = getFilenameValidation(getOptionValue$1(zipReader, options, OPTION_FILENAME_VALIDATION), strictness);
-			const normalizeFilename = getOptionValue$1(zipReader, options, OPTION_NORMALIZE_FILENAME);
-			const { endOfDirectoryInfo, endOfDirectoryReachingEndCount, lastSignatureOffset } = await findEndOfCentralDirectory(reader, rejectAmbiguousEndOfDirectory, maxAppendedDataSize);
-			throwIfAborted(signal);
-			if (!endOfDirectoryInfo) {
-				if (await startsWithSplitZipSignature$1(reader)) {
-					throw new Error(ERR_SPLIT_ZIP_FILE);
-				} else {
-					throw new Error(ERR_EOCDR_NOT_FOUND);
+			const entries = readEntries(this, options, signal);
+			for (; ;) {
+				const { value, done } = await rejectOnAbort(entries.next(), signal);
+				if (done) {
+					return value;
 				}
+				yield value;
 			}
-			if (rejectAmbiguousEndOfDirectory && endOfDirectoryReachingEndCount > 1) {
-				throwAmbiguousArchive(WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY);
-			}
-			const endOfDirectoryView = getDataView(endOfDirectoryInfo);
-			let directoryDataLength = getUint32$1(endOfDirectoryView, 12);
-			const storedDirectoryDataOffset = getUint32$1(endOfDirectoryView, 16);
-			let directoryDataOffset = storedDirectoryDataOffset;
-			const commentOffset = endOfDirectoryInfo.offset;
-			const commentLength = getUint16$1(endOfDirectoryView, 20);
-			const appendedDataOffset = commentOffset + END_OF_CENTRAL_DIR_LENGTH + commentLength;
-			const appendedDataLength = reader.size - appendedDataOffset;
-			if (appendedDataLength > maxAppendedDataSize) {
-				throwAmbiguousArchive(WARNING_APPENDED_DATA);
-			}
-			if (appendedDataLength > 0) {
-				addWarning(warnings, WARNING_APPENDED_DATA);
-			}
-			if (appendedDataLength < 0) {
-				reportAmbiguity(checkAmbiguity, warnings, WARNING_TRUNCATED_COMMENT);
-			}
-			if (lastSignatureOffset > endOfDirectoryInfo.offset && lastSignatureOffset + END_OF_CENTRAL_DIR_LENGTH <= appendedDataOffset) {
-				reportAmbiguity(checkAmbiguity, warnings, WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY);
-			}
-			let lastDiskNumber = getUint16$1(endOfDirectoryView, 4);
-			const expectedLastDiskNumber = reader.lastDiskNumber || 0;
-			let diskNumber = getUint16$1(endOfDirectoryView, 6);
-			const diskFilesLength = getUint16$1(endOfDirectoryView, 8);
-			let filesLength = getUint16$1(endOfDirectoryView, 10);
-			let prependedDataLength = 0;
-			let prependedCentralDirectory;
-			let startOffset;
-			let zip64EndOfDirectory;
-			let zip64EndOfDirectoryVersion2;
-			let zip64EndOfDirectoryLength = ZIP64_END_OF_CENTRAL_DIR_LENGTH;
-			const zip64Arrays = [];
-			let zip64OffsetDelta;
-			let mismatchedDisks;
-			let mismatchedDiskFilesLength;
-			let directoryEncryptionInfo;
-			const requiresZip64 = directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || filesLength == MAX_16_BITS || diskNumber == MAX_16_BITS;
-			if (directoryDataOffset != MAX_32_BITS && diskNumber != MAX_16_BITS) {
-				directoryDataOffset += getDiskOffset$1(reader, diskNumber);
-			}
-			if (requiresZip64 || await hasRedundantZip64EndOfDirectory(reader, endOfDirectoryInfo.offset, directoryDataOffset + directoryDataLength)) {
-				const endOfDirectoryLocatorArray = endOfDirectoryInfo.offset >= ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH ?
-					await readUint8Array(reader, endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH) :
-					EMPTY_UINT8_ARRAY;
-				const endOfDirectoryLocatorView = getDataView(endOfDirectoryLocatorArray);
-				if (endOfDirectoryLocatorArray.length == ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH &&
-					getUint32$1(endOfDirectoryLocatorView, 0) == ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE) {
-					directoryDataOffset = getDiskOffset$1(reader, getUint32$1(endOfDirectoryLocatorView, 4)) + getBigUint64(endOfDirectoryLocatorView, 8);
-					let endOfDirectoryArray = await readUint8Array(reader, directoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_LENGTH);
-					let endOfDirectoryView = getDataView(endOfDirectoryArray);
-					if (endOfDirectoryArray.length < ZIP64_END_OF_CENTRAL_DIR_LENGTH || getUint32$1(endOfDirectoryView, 0) != ZIP64_END_OF_CENTRAL_DIR_SIGNATURE) {
-						const locatorOffset = endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH;
-						let expectedDirectoryDataOffset = await findZip64EndOfDirectoryOffset(reader, locatorOffset);
-						if (expectedDirectoryDataOffset === UNDEFINED_VALUE) {
-							expectedDirectoryDataOffset = locatorOffset - ZIP64_END_OF_CENTRAL_DIR_LENGTH;
-						}
-						if (await startsWithSignature(reader, expectedDirectoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_SIGNATURE) &&
-							directoryDataOffset != expectedDirectoryDataOffset) {
-							const originalDirectoryDataOffset = directoryDataOffset;
-							directoryDataOffset = expectedDirectoryDataOffset;
-							zip64OffsetDelta = directoryDataOffset - originalDirectoryDataOffset;
-							if (requiresZip64 && zip64OffsetDelta > 0) {
-								prependedDataLength = zip64OffsetDelta;
-							}
-							endOfDirectoryArray = await readUint8Array(reader, directoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_LENGTH);
-							endOfDirectoryView = getDataView(endOfDirectoryArray);
-						}
-					}
-					if (endOfDirectoryArray.length < ZIP64_END_OF_CENTRAL_DIR_LENGTH || getUint32$1(endOfDirectoryView, 0) != ZIP64_END_OF_CENTRAL_DIR_SIGNATURE) {
-						throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
-					}
-					zip64EndOfDirectory = true;
-					zip64Arrays.push(endOfDirectoryArray);
-					if (directoryDataOffset + 12 + getBigUint64(endOfDirectoryView, 4) != endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH) {
-						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-					}
-					zip64EndOfDirectoryVersion2 = getBigUint64(endOfDirectoryView, 4) > ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12;
-					if (zip64EndOfDirectoryVersion2) {
-						const extensibleDataLength = Math.min(
-							getBigUint64(endOfDirectoryView, 4) - (ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12),
-							reader.size - directoryDataOffset - ZIP64_END_OF_CENTRAL_DIR_LENGTH);
-						if (extensibleDataLength > 0) {
-							zip64EndOfDirectoryLength += extensibleDataLength;
-							const rawExtensibleData = await readUint8Array(reader, directoryDataOffset + ZIP64_END_OF_CENTRAL_DIR_LENGTH, extensibleDataLength);
-							directoryEncryptionInfo = getDirectoryEncryptionInfo(rawExtensibleData);
-							zip64Arrays.push(rawExtensibleData);
-						}
-					}
-					if (lastDiskNumber == MAX_16_BITS) {
-						lastDiskNumber = getUint32$1(endOfDirectoryView, 16);
-					} else if (lastDiskNumber != getUint32$1(endOfDirectoryView, 16)) {
-						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-					}
-					if (diskNumber == MAX_16_BITS) {
-						diskNumber = getUint32$1(endOfDirectoryView, 20);
-					} else if (diskNumber != getUint32$1(endOfDirectoryView, 20)) {
-						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-					}
-					if (filesLength == MAX_16_BITS) {
-						filesLength = getBigUint64(endOfDirectoryView, 32);
-					} else if (filesLength != getBigUint64(endOfDirectoryView, 32)) {
-						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-					}
-					if (directoryDataLength == MAX_32_BITS) {
-						directoryDataLength = getBigUint64(endOfDirectoryView, 40);
-					} else if (directoryDataLength != getBigUint64(endOfDirectoryView, 40)) {
-						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-					}
-					zip64Arrays.push(endOfDirectoryLocatorArray);
-					const disksLength = getUint32$1(endOfDirectoryLocatorView, 16);
-					mismatchedDisks = getUint32$1(endOfDirectoryLocatorView, 4) || disksLength > 1 || (!disksLength && !requiresZip64);
-					mismatchedDiskFilesLength = getBigUint64(endOfDirectoryView, 24) != getBigUint64(endOfDirectoryView, 32);
-					const zip64DirectoryDataOffset = getBigUint64(endOfDirectoryView, 48);
-					if (storedDirectoryDataOffset != MAX_32_BITS && storedDirectoryDataOffset != zip64DirectoryDataOffset) {
-						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-					}
-					directoryDataOffset = getDiskOffset$1(reader, diskNumber) + prependedDataLength +
-						(requiresZip64 ? zip64DirectoryDataOffset : storedDirectoryDataOffset);
-				} else if (directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || diskNumber == MAX_16_BITS) {
-					throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
-				}
-			}
-			if (diskFilesLength != filesLength && diskFilesLength != getUint16$1(endOfDirectoryView, 10)) {
-				mismatchedDiskFilesLength = true;
-			}
-			let declaredDirectoryDataLength = directoryDataLength;
-			const centralDirectoryEndOffset = endOfDirectoryInfo.offset -
-				(zip64EndOfDirectory ? zip64EndOfDirectoryLength + ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH : 0);
-			if (lastDiskNumber && lastDiskNumber != expectedLastDiskNumber) {
-				throw new Error(ERR_SPLIT_ZIP_FILE);
-			}
-			if (directoryDataOffset < 0) {
-				throw new Error(ERR_BAD_FORMAT);
-			}
-			let offset = 0;
-			let directoryArray = directoryDataOffset < reader.size ?
-				await readUint8Array(reader, directoryDataOffset, directoryDataLength) :
-				EMPTY_UINT8_ARRAY;
-			throwIfAborted(signal);
-			let directoryView = getDataView(directoryArray);
-			if (directoryDataLength) {
-				let expectedDirectoryDataOffset = centralDirectoryEndOffset - directoryDataLength;
-				if (directoryDataOffset != expectedDirectoryDataOffset) {
-					const storedPointsAtDirectory = directoryArray.length >= 4 && (
-						getUint32$1(directoryView, offset) == CENTRAL_FILE_HEADER_SIGNATURE ||
-						Boolean(directoryEncryptionInfo && directoryEncryptionInfo.compressedSize) ||
-						detectEncryptedCentralDirectory(directoryView));
-					if (!storedPointsAtDirectory && expectedDirectoryDataOffset < 0) {
-						throw new Error(ERR_BAD_FORMAT);
-					}
-					let reconcile = !storedPointsAtDirectory;
-					if (expectedDirectoryDataOffset >= 0 && expectedDirectoryDataOffset + 4 <= reader.size) {
-						let expectedPointsAtDirectory = await pointsAtDirectory(reader, expectedDirectoryDataOffset);
-						if (!expectedPointsAtDirectory) {
-							const signatureRecordOffset = await findDigitalSignatureRecordOffset(reader, centralDirectoryEndOffset);
-							const signedDirectoryDataOffset = signatureRecordOffset - directoryDataLength;
-							if (signatureRecordOffset !== UNDEFINED_VALUE && signedDirectoryDataOffset >= 0 &&
-								await pointsAtDirectory(reader, signedDirectoryDataOffset)) {
-								expectedDirectoryDataOffset = signedDirectoryDataOffset;
-								expectedPointsAtDirectory = true;
-							}
-						}
-						if (storedPointsAtDirectory) {
-							reconcile = expectedPointsAtDirectory;
-						}
-					}
-					if (reconcile && expectedDirectoryDataOffset != directoryDataOffset) {
-						const originalDirectoryDataOffset = directoryDataOffset;
-						directoryDataOffset = expectedDirectoryDataOffset;
-						directoryArray = await readUint8Array(reader, directoryDataOffset, directoryDataLength);
-						directoryView = getDataView(directoryArray);
-						const offsetDelta = directoryDataOffset - originalDirectoryDataOffset;
-						const { localHeaderFound, shiftedLocalHeaderFound } =
-							await probeLocalHeaders(reader, directoryArray, directoryView, offsetDelta);
-						if (offsetDelta > 0 && !(localHeaderFound && !shiftedLocalHeaderFound)) {
-							prependedDataLength += offsetDelta;
-							prependedCentralDirectory = storedPointsAtDirectory;
-						} else {
-							reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET);
-							if (offsetDelta < 0 && !localHeaderFound && shiftedLocalHeaderFound) {
-								prependedDataLength += offsetDelta;
-							}
-						}
-					}
-				}
-				if (directoryArray.length < 4) {
-					throw new Error(ERR_BAD_FORMAT);
-				}
-			} else if (!filesLength && directoryDataOffset < centralDirectoryEndOffset) {
-				prependedDataLength += centralDirectoryEndOffset - directoryDataOffset;
-				directoryDataOffset = centralDirectoryEndOffset;
-			}
-			if (zip64OffsetDelta && zip64OffsetDelta != prependedDataLength) {
-				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-			}
-			const expectedDirectoryDataLength = centralDirectoryEndOffset - directoryDataOffset;
-			if (directoryDataLength != expectedDirectoryDataLength && expectedDirectoryDataLength >= 0) {
-				directoryDataLength = expectedDirectoryDataLength;
-				directoryArray = await readUint8Array(reader, directoryDataOffset, directoryDataLength);
-				directoryView = getDataView(directoryArray);
-			}
-			if (directoryDataOffset < 0 || directoryDataOffset >= reader.size) {
-				throw new Error(ERR_BAD_FORMAT);
-			}
-			if (!zip64EndOfDirectory && endsWithRecord(directoryArray, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH)) {
-				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-			}
-			zipReader.directoryOffset = directoryDataOffset;
-			zipReader.directoryLength = declaredDirectoryDataLength;
-			const decryptCentralDirectory = getFunctionOptionValue$1(zipReader, options, OPTION_DECRYPT_CENTRAL_DIRECTORY);
-			let decryptedDirectory, dataAfterEncryptedDirectory;
-			if (decryptCentralDirectory && filesLength && directoryArray.length >= 4 &&
-				getUint32$1(directoryView, 0) != CENTRAL_FILE_HEADER_SIGNATURE &&
-				(zip64EndOfDirectoryVersion2 || detectEncryptedCentralDirectory(directoryView))) {
-				const encryptedDirectoryDataLength = getEncryptedDirectoryDataLength(directoryEncryptionInfo, declaredDirectoryDataLength, directoryArray.length);
-				dataAfterEncryptedDirectory = directoryArray.subarray(encryptedDirectoryDataLength);
-				directoryArray = await decryptCentralDirectory(directoryArray.subarray(0, encryptedDirectoryDataLength), directoryEncryptionInfo);
-				directoryView = getDataView(directoryArray);
-				declaredDirectoryDataLength = directoryArray.length;
-				decryptedDirectory = true;
-			}
-			if (directoryEncryptionInfo && !decryptedDirectory &&
-				(directoryArray.length < 4 || getUint32$1(directoryView, 0) == CENTRAL_FILE_HEADER_SIGNATURE)) {
-				addWarning(warnings, WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA);
-			}
-			startOffset = directoryDataOffset;
-			const filenameEncoding = getOptionValue$1(zipReader, options, OPTION_FILENAME_ENCODING);
-			const commentEncoding = getOptionValue$1(zipReader, options, OPTION_COMMENT_ENCODING);
-			const filenames = new Set();
-			const directoryEntries = [];
-			const checkDirectories = checkAmbiguity &&
-				getCheckLocalDirectory(getOptionValue$1(zipReader, options, OPTION_CHECK_LOCAL_DIRECTORY), strictness);
-			let duplicateFilename;
-			let previousEntryPosition = -Infinity;
-			const recoverWrappedFilesLength = !checkAmbiguity && !(zip64EndOfDirectory && requiresZip64);
-			if (!filesLength && recoverWrappedFilesLength) {
-				filesLength = getWrappedFilesLength(directoryView, directoryArray, offset);
-				if (filesLength) {
-					addWarning(warnings, WARNING_WRAPPED_ENTRIES_COUNT);
-				}
-			}
-			const entryOptions = Object.assign({}, zipReader.options, options, { [OPTION_STRICTNESS]: strictness });
-			delete entryOptions[OPTION_CHECK_AMBIGUITY];
-			delete entryOptions.onprogress;
-			entryOptions[OPTION_SIGNAL] = zipReader.options[OPTION_SIGNAL];
-			throwIfAborted(signal);
-			for (let indexFile = 0; indexFile < filesLength; indexFile++) {
-				const fileEntry = new ZipEntry$1(reader, entryOptions);
-				if (offset + CENTRAL_FILE_HEADER_LENGTH > directoryArray.length || getUint32$1(directoryView, offset) != CENTRAL_FILE_HEADER_SIGNATURE) {
-					if (indexFile == 0 && !decryptedDirectory && (zip64EndOfDirectoryVersion2 || detectEncryptedCentralDirectory(directoryView))) {
-						throw new Error(ERR_ENCRYPTED_CENTRAL_DIRECTORY);
-					}
-					throw new Error(ERR_CENTRAL_DIRECTORY_NOT_FOUND);
-				}
-				readCommonHeader(fileEntry, directoryView, offset + 6);
-				const languageEncodingFlag = Boolean(fileEntry.bitFlag.languageEncodingFlag);
-				const filenameOffset = offset + CENTRAL_FILE_HEADER_LENGTH;
-				const extraFieldOffset = filenameOffset + fileEntry.filenameLength;
-				const commentOffset = extraFieldOffset + fileEntry.extraFieldLength;
-				const versionMadeBy = getUint16$1(directoryView, offset + 4);
-				const msDosCompatible = versionMadeBy >> 8 == 0;
-				const commentLength = getUint16$1(directoryView, offset + 32);
-				const endOffset = commentOffset + commentLength;
-				const rawEntryData = new Uint8Array(directoryArray.subarray(filenameOffset, endOffset));
-				const rawFilename = rawEntryData.subarray(0, fileEntry.filenameLength);
-				const rawComment = rawEntryData.subarray(fileEntry.filenameLength + fileEntry.extraFieldLength);
-				const filenameUTF8 = languageEncodingFlag || (!filenameEncoding && isUTF8Text(rawFilename));
-				const commentUTF8 = languageEncodingFlag || (!commentEncoding && isUTF8Text(rawComment));
-				const externalFileAttributes = getUint32$1(directoryView, offset + 38);
-				const msdosAttributesRaw = externalFileAttributes & MAX_8_BITS;
-				const msdosAttributes = {
-					readOnly: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_READONLY_MASK),
-					hidden: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_HIDDEN_MASK),
-					system: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_SYSTEM_MASK),
-					directory: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_DIR_MASK),
-					archive: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_ARCHIVE_MASK)
-				};
-				const offsetFileEntry = getUint32$1(directoryView, offset + 42);
-				const decode = getFunctionOptionValue$1(zipReader, options, OPTION_DECODE_TEXT) || decodeText;
-				const rawFilenameEncoding = filenameUTF8 ? CHARSET_UTF8 : filenameEncoding || CHARSET_CP437;
-				const rawCommentEncoding = commentUTF8 ? CHARSET_UTF8 : commentEncoding || CHARSET_CP437;
-				let filename = decode(rawFilename, rawFilenameEncoding, TEXT_TYPE_FILENAME);
-				if (filename === UNDEFINED_VALUE) {
-					filename = decodeText(rawFilename, rawFilenameEncoding);
-				}
-				let comment = decode(rawComment, rawCommentEncoding, TEXT_TYPE_COMMENT);
-				if (comment === UNDEFINED_VALUE) {
-					comment = decodeText(rawComment, rawCommentEncoding);
-				}
-				Object.assign(fileEntry, {
-					index: indexFile,
-					decryptedDirectory,
-					versionMadeBy,
-					msDosCompatible,
-					zip64: false,
-					compressedSize: 0,
-					uncompressedSize: 0,
-					commentLength,
-					offset: offsetFileEntry,
-					diskNumberStart: getUint16$1(directoryView, offset + 34),
-					internalFileAttributes: getUint16$1(directoryView, offset + 36),
-					externalFileAttributes,
-					msdosAttributesRaw,
-					msdosAttributes,
-					rawFilename,
-					filenameUTF8,
-					commentUTF8,
-					rawExtraField: rawEntryData.subarray(fileEntry.filenameLength, fileEntry.filenameLength + fileEntry.extraFieldLength),
-					rawComment,
-					filename,
-					comment
-				});
-				let malformedExtraField;
-				try {
-					malformedExtraField = readCommonFooter(fileEntry, fileEntry, directoryView, offset + 6);
-				} catch (error) {
-					if (checkAmbiguity || error.message != ERR_EXTRAFIELD_ZIP64_NOT_FOUND) {
-						throw error;
-					}
-					fileEntry.zip64ExtraFieldMissing = true;
-					addWarning(warnings, WARNING_MISSING_ZIP64_EXTRA_FIELD, fileEntry.filename);
-				}
-				filename = fileEntry.filename;
-				if (normalizeFilename) {
-					const normalizedFilename = normalizeFilename(filename);
-					if (normalizedFilename !== UNDEFINED_VALUE) {
-						filename = fileEntry.filename = normalizedFilename;
-					}
-				}
-				if (isUnsafeFilename(filename, filenameValidation)) {
-					const error = new Error(ERR_UNSAFE_FILENAME);
-					error.filename = filename;
-					throw error;
-				}
-				if (malformedExtraField) {
-					addWarning(warnings, WARNING_MALFORMED_EXTRA_FIELD, filename);
-				}
-				if (fileEntry.zip64ExtraFieldMissing && fileEntry.offset == MAX_32_BITS) {
-					startOffset = 0;
-				} else {
-					fileEntry.offset += prependedDataLength;
-					const entryPosition = getDiskOffset$1(reader, fileEntry.diskNumberStart) + fileEntry.offset;
-					startOffset = Math.min(entryPosition, startOffset);
-					if (entryPosition < previousEntryPosition) {
-						addWarning(warnings, WARNING_UNSORTED_CENTRAL_DIRECTORY, filename);
-					}
-					previousEntryPosition = entryPosition;
-				}
-				if ((fileEntry.version & MAX_8_BITS) > MAX_KNOWN_VERSION) {
-					addWarning(warnings, WARNING_UNKNOWN_VERSION, filename);
-				}
-				if ((fileEntry.rawBitFlag & BITFLAG_COMPRESSED_PATCHED_DATA) == BITFLAG_COMPRESSED_PATCHED_DATA) {
-					addWarning(warnings, WARNING_COMPRESSED_PATCHED_DATA, filename);
-				}
-				if (filenames.has(fileEntry.filename)) {
-					duplicateFilename = true;
-				}
-				filenames.add(fileEntry.filename);
-				const unixExternalUpper = (fileEntry.externalFileAttributes >> 16) & MAX_16_BITS;
-				const setuid = Boolean(unixExternalUpper & FILE_ATTR_UNIX_SETUID_MASK);
-				const setgid = Boolean(unixExternalUpper & FILE_ATTR_UNIX_SETGID_MASK);
-				const sticky = Boolean(unixExternalUpper & FILE_ATTR_UNIX_STICKY_MASK);
-				const unixFileType = unixExternalUpper & FILE_ATTR_UNIX_TYPE_MASK;
-				const symlink = unixFileType == FILE_ATTR_UNIX_TYPE_SYMLINK;
-				const directory = unixFileType == FILE_ATTR_UNIX_TYPE_DIR || (msDosCompatible && msdosAttributes.directory) || fileEntry.filename.endsWith(DIRECTORY_SIGNATURE);
-				if (directory && (fileEntry.uncompressedSize || fileEntry.compressedSize) && !fileEntry.filename.endsWith(DIRECTORY_SIGNATURE)) {
-					reportAmbiguity(checkAmbiguity, warnings, WARNING_DIRECTORY_WITH_DATA, filename);
-				}
-				if (hasOtherUnicodePath(fileEntry, fileEntry)) {
-					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_UNICODE_PATH, filename);
-				}
-				const executable = !symlink && !directory && Boolean(unixExternalUpper & FILE_ATTR_UNIX_EXECUTABLE_MASK);
-				Object.assign(fileEntry, {
-					unixMode: unixExternalUpper || UNDEFINED_VALUE,
-					setuid,
-					setgid,
-					sticky,
-					symlink,
-					unixExternalUpper,
-					executable,
-					directory,
-					zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES && !fileEntry.bitFlag.strongEncryption
-				});
-				if (directory && checkDirectories) {
-					directoryEntries.push(fileEntry);
-				}
-				const entry = new Entry(fileEntry);
-				if (fileEntry.zip64ExtraFieldMissing) {
-					zipReader.entriesMissingZip64ExtraField.add(entry);
-				}
-				if (options[GET_LOCAL_METADATA] && !directory) {
-					entry[GET_LOCAL_METADATA] = async options => {
-						const metadata = Object.create(entry);
-						await readLocalHeader(fileEntry, metadata, options);
-						return metadata;
-					};
-				}
-				entry.getData = (writer, options) => fileEntry.getData(writer, entry, zipReader, options);
-				entry.arrayBuffer = async options => {
-					const writer = new TransformStream();
-					const arrayBufferPromise = streamToBlob(writer.readable).then(blob => blob.arrayBuffer());
-					arrayBufferPromise.catch(() => { });
-					await fileEntry.getData(writer, entry, zipReader,
-						Object.assign({}, options, { preventClose: false }));
-					return arrayBufferPromise;
-				};
-				offset = endOffset;
-				if (indexFile == filesLength - 1 && recoverWrappedFilesLength) {
-					const wrappedFilesLength = getWrappedFilesLength(directoryView, directoryArray, offset);
-					if (wrappedFilesLength) {
-						filesLength += wrappedFilesLength;
-						addWarning(warnings, WARNING_WRAPPED_ENTRIES_COUNT);
-					}
-				}
-				const { onprogress } = options;
-				if (onprogress) {
-					try {
-						await onprogress(indexFile + 1, filesLength, new Entry(fileEntry));
-					} catch {
-						// ignored
-					}
-				}
-				throwIfAborted(signal);
-				yield entry;
-				throwIfAborted(signal);
-			}
-			let offsetAfterSignature = offset;
-			let digitalSignature = readDigitalSignature(directoryArray.subarray(offset)) ||
-				(decryptedDirectory ? readDigitalSignature(dataAfterEncryptedDirectory) : UNDEFINED_VALUE);
-			if (!digitalSignature && !decryptedDirectory) {
-				const signatureRecordOffset = directoryDataOffset + offset;
-				const signatureRecordLength = Math.min(centralDirectoryEndOffset - signatureRecordOffset, 6 + MAX_16_BITS);
-				if (signatureRecordLength >= 6) {
-					digitalSignature = readDigitalSignature(await readUint8Array(reader, signatureRecordOffset, signatureRecordLength));
-				}
-			}
-			if (digitalSignature) {
-				zipReader.digitalSignature = digitalSignature;
-				offsetAfterSignature = offset + 6 + digitalSignature.length;
-			}
-			if ((offset != declaredDirectoryDataLength && offsetAfterSignature != declaredDirectoryDataLength) ||
-				(!decryptedDirectory && offset != directoryDataLength && offsetAfterSignature != directoryDataLength)) {
-				reportAmbiguity(checkAmbiguity, warnings, WARNING_TRAILING_CENTRAL_DIRECTORY_DATA);
-			}
-			if (duplicateFilename) {
-				reportAmbiguity(checkAmbiguity, warnings, WARNING_DUPLICATE_FILENAME);
-			}
-			const extractPrependedData = getOptionValue$1(zipReader, options, OPTION_EXTRACT_PREPENDED_DATA);
-			const extractAppendedData = getOptionValue$1(zipReader, options, OPTION_EXTRACT_APPENDED_DATA);
-			const splitZipSignatureLength = (checkAmbiguity || extractPrependedData) && filesLength &&
-				startOffset == SPLIT_ZIP_FILE_SIGNATURE_LENGTH && await startsWithSplitZipMarker(reader) ? SPLIT_ZIP_FILE_SIGNATURE_LENGTH : 0;
-			if (checkAmbiguity && (prependedDataLength > 0 || (filesLength && startOffset > splitZipSignatureLength))) {
-				throwAmbiguousArchive(WARNING_PREPENDED_DATA);
-			}
-			if (prependedDataLength > 0 || (filesLength && startOffset > SPLIT_ZIP_FILE_SIGNATURE_LENGTH)) {
-				addWarning(warnings, WARNING_PREPENDED_DATA);
-			}
-			if (diskNumber > lastDiskNumber || (!lastDiskNumber && (mismatchedDisks || (mismatchedDiskFilesLength && !decryptedDirectory)))) {
-				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_DISK_NUMBERS);
-			}
-			if (prependedCentralDirectory) {
-				addWarning(warnings, WARNING_PREPENDED_CENTRAL_DIRECTORY);
-			}
-			for (const directoryEntry of directoryEntries) {
-				await readLocalHeader(directoryEntry, {}, {}, directoryEntry.filenameLength + directoryEntry.extraFieldLength + MAX_LOCAL_EXTRA_FIELD_DELTA);
-				throwIfAborted(signal);
-			}
-			if (extractPrependedData) {
-				zipReader.prependedData = startOffset > splitZipSignatureLength ?
-					await readUint8Array(reader, splitZipSignatureLength, startOffset - splitZipSignatureLength) :
-					EMPTY_UINT8_ARRAY;
-			}
-			zipReader.comment = commentLength ? await readUint8Array(reader, commentOffset + END_OF_CENTRAL_DIR_LENGTH, commentLength) : EMPTY_UINT8_ARRAY;
-			if (zip64EndOfDirectory && hasOtherZip64EndOfDirectory([...zip64Arrays, new Uint8Array(endOfDirectoryInfo.buffer), zipReader.comment])) {
-				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
-			}
-			if (extractAppendedData) {
-				zipReader.appendedData = appendedDataOffset < reader.size ? await readUint8Array(reader, appendedDataOffset, reader.size - appendedDataOffset) : EMPTY_UINT8_ARRAY;
-			}
-			throwIfAborted(signal);
-			return true;
 		}
 
 		async getEntries(options = {}) {
@@ -5442,15 +5093,533 @@
 		}
 
 		async close() {
-			const { reader } = this;
-			if (!reader.readUint8Array && reader.readable && !reader.readable.locked) {
-				await reader.readable.cancel();
-			}
+			await cancelUnreadStream(this.reader);
 		}
 
 		[SYMBOL_ASYNC_DISPOSE]() {
 			return this.close();
 		}
+	}
+
+	async function* readEntries(zipReader, options, signal) {
+		let { reader } = zipReader;
+		await initStream(reader, UNDEFINED_VALUE, signal);
+		throwIfAborted(signal);
+		if (reader.size === UNDEFINED_VALUE || !reader.readUint8Array) {
+			const readable = signal ? toCompatibleReadable(reader.readable).pipeThrough(new TransformStream(), { signal }) : reader.readable;
+			reader = new BlobReader(await streamToBlob(readable));
+			await initStream(reader);
+			throwIfAborted(signal);
+		}
+		if (reader.size < END_OF_CENTRAL_DIR_LENGTH) {
+			throw new Error(ERR_BAD_FORMAT);
+		}
+		const warnings = zipReader.warnings = [];
+		const strictness = getStrictness(options, zipReader.options);
+		const checkAmbiguity = strictness == STRICTNESS_STRICT;
+		const rejectAmbiguousEndOfDirectory = strictness != STRICTNESS_TOLERANT;
+		const maxAppendedDataSize = getMaxAppendedDataSize(getOptionValue$1(zipReader, options, OPTION_MAX_APPENDED_DATA_SIZE), strictness);
+		const filenameValidation = getFilenameValidation(getOptionValue$1(zipReader, options, OPTION_FILENAME_VALIDATION), strictness);
+		const normalizeFilename = getOptionValue$1(zipReader, options, OPTION_NORMALIZE_FILENAME);
+		const { endOfDirectoryInfo, endOfDirectoryReachingEndCount, lastSignatureOffset } = await findEndOfCentralDirectory(reader, rejectAmbiguousEndOfDirectory, maxAppendedDataSize);
+		throwIfAborted(signal);
+		if (!endOfDirectoryInfo) {
+			if (await startsWithSplitZipSignature$1(reader)) {
+				throw new Error(ERR_SPLIT_ZIP_FILE);
+			} else {
+				throw new Error(ERR_EOCDR_NOT_FOUND);
+			}
+		}
+		if (rejectAmbiguousEndOfDirectory && endOfDirectoryReachingEndCount > 1) {
+			throwAmbiguousArchive(WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY);
+		}
+		const endOfDirectoryView = getDataView(endOfDirectoryInfo);
+		let directoryDataLength = getUint32$1(endOfDirectoryView, 12);
+		const storedDirectoryDataOffset = getUint32$1(endOfDirectoryView, 16);
+		let directoryDataOffset = storedDirectoryDataOffset;
+		const commentOffset = endOfDirectoryInfo.offset;
+		const commentLength = getUint16$1(endOfDirectoryView, 20);
+		const appendedDataOffset = commentOffset + END_OF_CENTRAL_DIR_LENGTH + commentLength;
+		const appendedDataLength = reader.size - appendedDataOffset;
+		if (appendedDataLength > maxAppendedDataSize) {
+			throwAmbiguousArchive(WARNING_APPENDED_DATA);
+		}
+		if (appendedDataLength > 0) {
+			addWarning(warnings, WARNING_APPENDED_DATA);
+		}
+		if (appendedDataLength < 0) {
+			reportAmbiguity(checkAmbiguity, warnings, WARNING_TRUNCATED_COMMENT);
+		}
+		if (lastSignatureOffset > endOfDirectoryInfo.offset && lastSignatureOffset + END_OF_CENTRAL_DIR_LENGTH <= appendedDataOffset) {
+			reportAmbiguity(checkAmbiguity, warnings, WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY);
+		}
+		let lastDiskNumber = getUint16$1(endOfDirectoryView, 4);
+		const expectedLastDiskNumber = reader.lastDiskNumber || 0;
+		let diskNumber = getUint16$1(endOfDirectoryView, 6);
+		const diskFilesLength = getUint16$1(endOfDirectoryView, 8);
+		let filesLength = getUint16$1(endOfDirectoryView, 10);
+		let prependedDataLength = 0;
+		let prependedCentralDirectory;
+		let startOffset;
+		let zip64EndOfDirectory;
+		let zip64EndOfDirectoryVersion2;
+		let zip64EndOfDirectoryLength = ZIP64_END_OF_CENTRAL_DIR_LENGTH;
+		const zip64Arrays = [];
+		let zip64OffsetDelta;
+		let mismatchedDisks;
+		let mismatchedDiskFilesLength;
+		let directoryEncryptionInfo;
+		const requiresZip64 = directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || filesLength == MAX_16_BITS || diskNumber == MAX_16_BITS;
+		if (directoryDataOffset != MAX_32_BITS && diskNumber != MAX_16_BITS) {
+			directoryDataOffset += getDiskOffset$1(reader, diskNumber);
+		}
+		if (requiresZip64 || await hasRedundantZip64EndOfDirectory(reader, endOfDirectoryInfo.offset, directoryDataOffset + directoryDataLength)) {
+			const endOfDirectoryLocatorArray = endOfDirectoryInfo.offset >= ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH ?
+				await readUint8Array(reader, endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH) :
+				EMPTY_UINT8_ARRAY;
+			const endOfDirectoryLocatorView = getDataView(endOfDirectoryLocatorArray);
+			if (endOfDirectoryLocatorArray.length == ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH &&
+				getUint32$1(endOfDirectoryLocatorView, 0) == ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE) {
+				directoryDataOffset = getDiskOffset$1(reader, getUint32$1(endOfDirectoryLocatorView, 4)) + getBigUint64(endOfDirectoryLocatorView, 8);
+				let endOfDirectoryArray = await readUint8Array(reader, directoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_LENGTH);
+				let endOfDirectoryView = getDataView(endOfDirectoryArray);
+				if (endOfDirectoryArray.length < ZIP64_END_OF_CENTRAL_DIR_LENGTH || getUint32$1(endOfDirectoryView, 0) != ZIP64_END_OF_CENTRAL_DIR_SIGNATURE) {
+					const locatorOffset = endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH;
+					let expectedDirectoryDataOffset = await findZip64EndOfDirectoryOffset(reader, locatorOffset);
+					if (expectedDirectoryDataOffset === UNDEFINED_VALUE) {
+						expectedDirectoryDataOffset = locatorOffset - ZIP64_END_OF_CENTRAL_DIR_LENGTH;
+					}
+					if (await startsWithSignature(reader, expectedDirectoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_SIGNATURE) &&
+						directoryDataOffset != expectedDirectoryDataOffset) {
+						const originalDirectoryDataOffset = directoryDataOffset;
+						directoryDataOffset = expectedDirectoryDataOffset;
+						zip64OffsetDelta = directoryDataOffset - originalDirectoryDataOffset;
+						if (requiresZip64 && zip64OffsetDelta > 0) {
+							prependedDataLength = zip64OffsetDelta;
+						}
+						endOfDirectoryArray = await readUint8Array(reader, directoryDataOffset, ZIP64_END_OF_CENTRAL_DIR_LENGTH);
+						endOfDirectoryView = getDataView(endOfDirectoryArray);
+					}
+				}
+				if (endOfDirectoryArray.length < ZIP64_END_OF_CENTRAL_DIR_LENGTH || getUint32$1(endOfDirectoryView, 0) != ZIP64_END_OF_CENTRAL_DIR_SIGNATURE) {
+					throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
+				}
+				zip64EndOfDirectory = true;
+				zip64Arrays.push(endOfDirectoryArray);
+				if (directoryDataOffset + 12 + getBigUint64(endOfDirectoryView, 4) != endOfDirectoryInfo.offset - ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+				}
+				zip64EndOfDirectoryVersion2 = getBigUint64(endOfDirectoryView, 4) > ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12;
+				if (zip64EndOfDirectoryVersion2) {
+					const extensibleDataLength = Math.min(
+						getBigUint64(endOfDirectoryView, 4) - (ZIP64_END_OF_CENTRAL_DIR_LENGTH - 12),
+						reader.size - directoryDataOffset - ZIP64_END_OF_CENTRAL_DIR_LENGTH);
+					if (extensibleDataLength > 0) {
+						zip64EndOfDirectoryLength += extensibleDataLength;
+						const rawExtensibleData = await readUint8Array(reader, directoryDataOffset + ZIP64_END_OF_CENTRAL_DIR_LENGTH, extensibleDataLength);
+						directoryEncryptionInfo = getDirectoryEncryptionInfo(rawExtensibleData);
+						zip64Arrays.push(rawExtensibleData);
+					}
+				}
+				if (lastDiskNumber == MAX_16_BITS) {
+					lastDiskNumber = getUint32$1(endOfDirectoryView, 16);
+				} else if (lastDiskNumber != getUint32$1(endOfDirectoryView, 16)) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+				}
+				if (diskNumber == MAX_16_BITS) {
+					diskNumber = getUint32$1(endOfDirectoryView, 20);
+				} else if (diskNumber != getUint32$1(endOfDirectoryView, 20)) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+				}
+				if (filesLength == MAX_16_BITS) {
+					filesLength = getBigUint64(endOfDirectoryView, 32);
+				} else if (filesLength != getBigUint64(endOfDirectoryView, 32)) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+				}
+				if (directoryDataLength == MAX_32_BITS) {
+					directoryDataLength = getBigUint64(endOfDirectoryView, 40);
+				} else if (directoryDataLength != getBigUint64(endOfDirectoryView, 40)) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+				}
+				zip64Arrays.push(endOfDirectoryLocatorArray);
+				const disksLength = getUint32$1(endOfDirectoryLocatorView, 16);
+				mismatchedDisks = getUint32$1(endOfDirectoryLocatorView, 4) || disksLength > 1 || (!disksLength && !requiresZip64);
+				mismatchedDiskFilesLength = getBigUint64(endOfDirectoryView, 24) != getBigUint64(endOfDirectoryView, 32);
+				const zip64DirectoryDataOffset = getBigUint64(endOfDirectoryView, 48);
+				if (storedDirectoryDataOffset != MAX_32_BITS && storedDirectoryDataOffset != zip64DirectoryDataOffset) {
+					reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+				}
+				directoryDataOffset = getDiskOffset$1(reader, diskNumber) + prependedDataLength +
+					(requiresZip64 ? zip64DirectoryDataOffset : storedDirectoryDataOffset);
+			} else if (directoryDataOffset == MAX_32_BITS || directoryDataLength == MAX_32_BITS || diskNumber == MAX_16_BITS) {
+				throw new Error(ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND);
+			}
+		}
+		if (diskFilesLength != filesLength && diskFilesLength != getUint16$1(endOfDirectoryView, 10)) {
+			mismatchedDiskFilesLength = true;
+		}
+		let declaredDirectoryDataLength = directoryDataLength;
+		const centralDirectoryEndOffset = endOfDirectoryInfo.offset -
+			(zip64EndOfDirectory ? zip64EndOfDirectoryLength + ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH : 0);
+		if (lastDiskNumber && lastDiskNumber != expectedLastDiskNumber) {
+			throw new Error(ERR_SPLIT_ZIP_FILE);
+		}
+		if (directoryDataOffset < 0) {
+			throw new Error(ERR_BAD_FORMAT);
+		}
+		let offset = 0;
+		let directoryArray = directoryDataOffset < reader.size ?
+			await readUint8Array(reader, directoryDataOffset, directoryDataLength) :
+			EMPTY_UINT8_ARRAY;
+		throwIfAborted(signal);
+		let directoryView = getDataView(directoryArray);
+		if (directoryDataLength) {
+			let expectedDirectoryDataOffset = centralDirectoryEndOffset - directoryDataLength;
+			if (directoryDataOffset != expectedDirectoryDataOffset) {
+				const storedPointsAtDirectory = directoryArray.length >= 4 && (
+					getUint32$1(directoryView, offset) == CENTRAL_FILE_HEADER_SIGNATURE ||
+					Boolean(directoryEncryptionInfo && directoryEncryptionInfo.compressedSize) ||
+					detectEncryptedCentralDirectory(directoryView));
+				if (!storedPointsAtDirectory && expectedDirectoryDataOffset < 0) {
+					throw new Error(ERR_BAD_FORMAT);
+				}
+				let reconcile = !storedPointsAtDirectory;
+				if (expectedDirectoryDataOffset >= 0 && expectedDirectoryDataOffset + 4 <= reader.size) {
+					let expectedPointsAtDirectory = await pointsAtDirectory(reader, expectedDirectoryDataOffset);
+					if (!expectedPointsAtDirectory) {
+						const signatureRecordOffset = await findDigitalSignatureRecordOffset(reader, centralDirectoryEndOffset);
+						const signedDirectoryDataOffset = signatureRecordOffset - directoryDataLength;
+						if (signatureRecordOffset !== UNDEFINED_VALUE && signedDirectoryDataOffset >= 0 &&
+							await pointsAtDirectory(reader, signedDirectoryDataOffset)) {
+							expectedDirectoryDataOffset = signedDirectoryDataOffset;
+							expectedPointsAtDirectory = true;
+						}
+					}
+					if (storedPointsAtDirectory) {
+						reconcile = expectedPointsAtDirectory;
+					}
+				}
+				if (reconcile && expectedDirectoryDataOffset != directoryDataOffset) {
+					const originalDirectoryDataOffset = directoryDataOffset;
+					directoryDataOffset = expectedDirectoryDataOffset;
+					directoryArray = await readUint8Array(reader, directoryDataOffset, directoryDataLength);
+					directoryView = getDataView(directoryArray);
+					const offsetDelta = directoryDataOffset - originalDirectoryDataOffset;
+					const { localHeaderFound, shiftedLocalHeaderFound } =
+						await probeLocalHeaders(reader, directoryArray, directoryView, offsetDelta);
+					if (offsetDelta > 0 && !(localHeaderFound && !shiftedLocalHeaderFound)) {
+						prependedDataLength += offsetDelta;
+						prependedCentralDirectory = storedPointsAtDirectory;
+					} else {
+						reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET);
+						if (offsetDelta < 0 && !localHeaderFound && shiftedLocalHeaderFound) {
+							prependedDataLength += offsetDelta;
+						}
+					}
+				}
+			}
+			if (directoryArray.length < 4) {
+				throw new Error(ERR_BAD_FORMAT);
+			}
+		} else if (!filesLength && directoryDataOffset < centralDirectoryEndOffset) {
+			prependedDataLength += centralDirectoryEndOffset - directoryDataOffset;
+			directoryDataOffset = centralDirectoryEndOffset;
+		}
+		if (zip64OffsetDelta && zip64OffsetDelta != prependedDataLength) {
+			reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+		}
+		const expectedDirectoryDataLength = centralDirectoryEndOffset - directoryDataOffset;
+		if (directoryDataLength != expectedDirectoryDataLength && expectedDirectoryDataLength >= 0) {
+			directoryDataLength = expectedDirectoryDataLength;
+			directoryArray = await readUint8Array(reader, directoryDataOffset, directoryDataLength);
+			directoryView = getDataView(directoryArray);
+		}
+		if (directoryDataOffset < 0 || directoryDataOffset >= reader.size) {
+			throw new Error(ERR_BAD_FORMAT);
+		}
+		if (!zip64EndOfDirectory && endsWithRecord(directoryArray, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIGNATURE, ZIP64_END_OF_CENTRAL_DIR_LOCATOR_LENGTH)) {
+			reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+		}
+		zipReader.directoryOffset = directoryDataOffset;
+		zipReader.directoryLength = declaredDirectoryDataLength;
+		const decryptCentralDirectory = getFunctionOptionValue$1(zipReader, options, OPTION_DECRYPT_CENTRAL_DIRECTORY);
+		let decryptedDirectory, dataAfterEncryptedDirectory;
+		if (decryptCentralDirectory && filesLength && directoryArray.length >= 4 &&
+			getUint32$1(directoryView, 0) != CENTRAL_FILE_HEADER_SIGNATURE &&
+			(zip64EndOfDirectoryVersion2 || detectEncryptedCentralDirectory(directoryView))) {
+			const encryptedDirectoryDataLength = getEncryptedDirectoryDataLength(directoryEncryptionInfo, declaredDirectoryDataLength, directoryArray.length);
+			dataAfterEncryptedDirectory = directoryArray.subarray(encryptedDirectoryDataLength);
+			directoryArray = await decryptCentralDirectory(directoryArray.subarray(0, encryptedDirectoryDataLength), directoryEncryptionInfo);
+			directoryView = getDataView(directoryArray);
+			declaredDirectoryDataLength = directoryArray.length;
+			decryptedDirectory = true;
+		}
+		if (directoryEncryptionInfo && !decryptedDirectory &&
+			(directoryArray.length < 4 || getUint32$1(directoryView, 0) == CENTRAL_FILE_HEADER_SIGNATURE)) {
+			addWarning(warnings, WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA);
+		}
+		startOffset = directoryDataOffset;
+		const filenameEncoding = getOptionValue$1(zipReader, options, OPTION_FILENAME_ENCODING);
+		const commentEncoding = getOptionValue$1(zipReader, options, OPTION_COMMENT_ENCODING);
+		const filenames = new Set();
+		const directoryEntries = [];
+		const checkDirectories = checkAmbiguity &&
+			getCheckLocalDirectory(getOptionValue$1(zipReader, options, OPTION_CHECK_LOCAL_DIRECTORY), strictness);
+		let duplicateFilename;
+		let previousEntryPosition = -Infinity;
+		const recoverWrappedFilesLength = !checkAmbiguity && !(zip64EndOfDirectory && requiresZip64);
+		if (!filesLength && recoverWrappedFilesLength) {
+			filesLength = getWrappedFilesLength(directoryView, directoryArray, offset);
+			if (filesLength) {
+				addWarning(warnings, WARNING_WRAPPED_ENTRIES_COUNT);
+			}
+		}
+		const entryOptions = Object.assign({}, zipReader.options, options, { [OPTION_STRICTNESS]: strictness });
+		delete entryOptions[OPTION_CHECK_AMBIGUITY];
+		delete entryOptions.onprogress;
+		entryOptions[OPTION_SIGNAL] = zipReader.options[OPTION_SIGNAL];
+		throwIfAborted(signal);
+		for (let indexFile = 0; indexFile < filesLength; indexFile++) {
+			const fileEntry = new ZipEntry$1(reader, entryOptions);
+			if (offset + CENTRAL_FILE_HEADER_LENGTH > directoryArray.length || getUint32$1(directoryView, offset) != CENTRAL_FILE_HEADER_SIGNATURE) {
+				if (indexFile == 0 && !decryptedDirectory && (zip64EndOfDirectoryVersion2 || detectEncryptedCentralDirectory(directoryView))) {
+					throw new Error(ERR_ENCRYPTED_CENTRAL_DIRECTORY);
+				}
+				throw new Error(ERR_CENTRAL_DIRECTORY_NOT_FOUND);
+			}
+			readCommonHeader(fileEntry, directoryView, offset + 6);
+			const languageEncodingFlag = Boolean(fileEntry.bitFlag.languageEncodingFlag);
+			const filenameOffset = offset + CENTRAL_FILE_HEADER_LENGTH;
+			const extraFieldOffset = filenameOffset + fileEntry.filenameLength;
+			const commentOffset = extraFieldOffset + fileEntry.extraFieldLength;
+			const versionMadeBy = getUint16$1(directoryView, offset + 4);
+			const msDosCompatible = versionMadeBy >> 8 == 0;
+			const commentLength = getUint16$1(directoryView, offset + 32);
+			const endOffset = commentOffset + commentLength;
+			const rawEntryData = new Uint8Array(directoryArray.subarray(filenameOffset, endOffset));
+			const rawFilename = rawEntryData.subarray(0, fileEntry.filenameLength);
+			const rawComment = rawEntryData.subarray(fileEntry.filenameLength + fileEntry.extraFieldLength);
+			const filenameUTF8 = languageEncodingFlag || (!filenameEncoding && isUTF8Text(rawFilename));
+			const commentUTF8 = languageEncodingFlag || (!commentEncoding && isUTF8Text(rawComment));
+			const externalFileAttributes = getUint32$1(directoryView, offset + 38);
+			const msdosAttributesRaw = externalFileAttributes & MAX_8_BITS;
+			const msdosAttributes = {
+				readOnly: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_READONLY_MASK),
+				hidden: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_HIDDEN_MASK),
+				system: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_SYSTEM_MASK),
+				directory: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_DIR_MASK),
+				archive: Boolean(msdosAttributesRaw & FILE_ATTR_MSDOS_ARCHIVE_MASK)
+			};
+			const offsetFileEntry = getUint32$1(directoryView, offset + 42);
+			const decode = getFunctionOptionValue$1(zipReader, options, OPTION_DECODE_TEXT) || decodeText;
+			const rawFilenameEncoding = filenameUTF8 ? CHARSET_UTF8 : filenameEncoding || CHARSET_CP437;
+			const rawCommentEncoding = commentUTF8 ? CHARSET_UTF8 : commentEncoding || CHARSET_CP437;
+			let filename = decode(rawFilename, rawFilenameEncoding, TEXT_TYPE_FILENAME);
+			if (filename === UNDEFINED_VALUE) {
+				filename = decodeText(rawFilename, rawFilenameEncoding);
+			}
+			let comment = decode(rawComment, rawCommentEncoding, TEXT_TYPE_COMMENT);
+			if (comment === UNDEFINED_VALUE) {
+				comment = decodeText(rawComment, rawCommentEncoding);
+			}
+			Object.assign(fileEntry, {
+				index: indexFile,
+				decryptedDirectory,
+				versionMadeBy,
+				msDosCompatible,
+				zip64: false,
+				compressedSize: 0,
+				uncompressedSize: 0,
+				commentLength,
+				offset: offsetFileEntry,
+				diskNumberStart: getUint16$1(directoryView, offset + 34),
+				internalFileAttributes: getUint16$1(directoryView, offset + 36),
+				externalFileAttributes,
+				msdosAttributesRaw,
+				msdosAttributes,
+				rawFilename,
+				filenameUTF8,
+				commentUTF8,
+				rawExtraField: rawEntryData.subarray(fileEntry.filenameLength, fileEntry.filenameLength + fileEntry.extraFieldLength),
+				rawComment,
+				filename,
+				comment
+			});
+			let malformedExtraField;
+			try {
+				malformedExtraField = readCommonFooter(fileEntry, fileEntry, directoryView, offset + 6);
+			} catch (error) {
+				if (checkAmbiguity || error.message != ERR_EXTRAFIELD_ZIP64_NOT_FOUND) {
+					throw error;
+				}
+				fileEntry.zip64ExtraFieldMissing = true;
+				addWarning(warnings, WARNING_MISSING_ZIP64_EXTRA_FIELD, fileEntry.filename);
+			}
+			if (fileEntry.diskNumberStart > lastDiskNumber) {
+				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_DISK_NUMBERS, fileEntry.filename);
+				if (!lastDiskNumber) {
+					fileEntry.diskNumberStart = 0;
+				}
+			}
+			filename = fileEntry.filename;
+			if (normalizeFilename) {
+				const normalizedFilename = normalizeFilename(filename);
+				if (normalizedFilename !== UNDEFINED_VALUE) {
+					filename = fileEntry.filename = normalizedFilename;
+				}
+			}
+			if (isUnsafeFilename(filename, filenameValidation)) {
+				const error = new Error(ERR_UNSAFE_FILENAME);
+				error.filename = filename;
+				throw error;
+			}
+			if (malformedExtraField) {
+				addWarning(warnings, WARNING_MALFORMED_EXTRA_FIELD, filename);
+			}
+			if (fileEntry.zip64ExtraFieldMissing && fileEntry.offset == MAX_32_BITS) {
+				startOffset = 0;
+			} else {
+				fileEntry.offset += prependedDataLength;
+				const entryPosition = getDiskOffset$1(reader, fileEntry.diskNumberStart) + fileEntry.offset;
+				startOffset = Math.min(entryPosition, startOffset);
+				if (entryPosition < previousEntryPosition) {
+					addWarning(warnings, WARNING_UNSORTED_CENTRAL_DIRECTORY, filename);
+				}
+				previousEntryPosition = entryPosition;
+			}
+			if ((fileEntry.version & MAX_8_BITS) > MAX_KNOWN_VERSION) {
+				addWarning(warnings, WARNING_UNKNOWN_VERSION, filename);
+			}
+			if ((fileEntry.rawBitFlag & BITFLAG_COMPRESSED_PATCHED_DATA) == BITFLAG_COMPRESSED_PATCHED_DATA) {
+				addWarning(warnings, WARNING_COMPRESSED_PATCHED_DATA, filename);
+			}
+			if (filenames.has(fileEntry.filename)) {
+				duplicateFilename = true;
+			}
+			filenames.add(fileEntry.filename);
+			const unixExternalUpper = (fileEntry.externalFileAttributes >> 16) & MAX_16_BITS;
+			const setuid = Boolean(unixExternalUpper & FILE_ATTR_UNIX_SETUID_MASK);
+			const setgid = Boolean(unixExternalUpper & FILE_ATTR_UNIX_SETGID_MASK);
+			const sticky = Boolean(unixExternalUpper & FILE_ATTR_UNIX_STICKY_MASK);
+			const unixFileType = unixExternalUpper & FILE_ATTR_UNIX_TYPE_MASK;
+			const symlink = unixFileType == FILE_ATTR_UNIX_TYPE_SYMLINK;
+			const directory = unixFileType == FILE_ATTR_UNIX_TYPE_DIR || (msDosCompatible && msdosAttributes.directory) || fileEntry.filename.endsWith(DIRECTORY_SIGNATURE);
+			if (directory && (fileEntry.uncompressedSize || fileEntry.compressedSize) && !fileEntry.filename.endsWith(DIRECTORY_SIGNATURE)) {
+				reportAmbiguity(checkAmbiguity, warnings, WARNING_DIRECTORY_WITH_DATA, filename);
+			}
+			if (hasOtherUnicodePath(fileEntry, fileEntry)) {
+				reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_UNICODE_PATH, filename);
+			}
+			const executable = !symlink && !directory && Boolean(unixExternalUpper & FILE_ATTR_UNIX_EXECUTABLE_MASK);
+			Object.assign(fileEntry, {
+				unixMode: unixExternalUpper || UNDEFINED_VALUE,
+				setuid,
+				setgid,
+				sticky,
+				symlink,
+				unixExternalUpper,
+				executable,
+				directory,
+				zipCrypto: fileEntry.encrypted && !fileEntry.extraFieldAES && !fileEntry.bitFlag.strongEncryption
+			});
+			if (directory && checkDirectories) {
+				directoryEntries.push(fileEntry);
+			}
+			const entry = new Entry(fileEntry);
+			if (fileEntry.zip64ExtraFieldMissing) {
+				zipReader.entriesMissingZip64ExtraField.add(entry);
+			}
+			if (options[GET_LOCAL_METADATA] && !directory) {
+				entry[GET_LOCAL_METADATA] = async options => {
+					const metadata = Object.create(entry);
+					await readLocalHeader(fileEntry, metadata, options);
+					return metadata;
+				};
+			}
+			entry.getData = (writer, options) => fileEntry.getData(writer, entry, zipReader, options);
+			entry.arrayBuffer = async options => {
+				const writer = new TransformStream();
+				const arrayBufferPromise = streamToBlob(writer.readable).then(blob => blob.arrayBuffer());
+				arrayBufferPromise.catch(() => { });
+				await fileEntry.getData(writer, entry, zipReader,
+					Object.assign({}, options, { preventClose: false }));
+				return arrayBufferPromise;
+			};
+			offset = endOffset;
+			if (indexFile == filesLength - 1 && recoverWrappedFilesLength) {
+				const wrappedFilesLength = getWrappedFilesLength(directoryView, directoryArray, offset);
+				if (wrappedFilesLength) {
+					filesLength += wrappedFilesLength;
+					addWarning(warnings, WARNING_WRAPPED_ENTRIES_COUNT);
+				}
+			}
+			const { onprogress } = options;
+			if (onprogress) {
+				try {
+					await onprogress(indexFile + 1, filesLength, new Entry(fileEntry));
+				} catch {
+					// ignored
+				}
+			}
+			throwIfAborted(signal);
+			yield entry;
+			throwIfAborted(signal);
+		}
+		let offsetAfterSignature = offset;
+		let digitalSignature = readDigitalSignature(directoryArray.subarray(offset)) ||
+			(decryptedDirectory ? readDigitalSignature(dataAfterEncryptedDirectory) : UNDEFINED_VALUE);
+		if (!digitalSignature && !decryptedDirectory) {
+			const signatureRecordOffset = directoryDataOffset + offset;
+			const signatureRecordLength = Math.min(centralDirectoryEndOffset - signatureRecordOffset, 6 + MAX_16_BITS);
+			if (signatureRecordLength >= 6) {
+				digitalSignature = readDigitalSignature(await readUint8Array(reader, signatureRecordOffset, signatureRecordLength));
+			}
+		}
+		if (digitalSignature) {
+			zipReader.digitalSignature = digitalSignature;
+			offsetAfterSignature = offset + 6 + digitalSignature.length;
+		}
+		if ((offset != declaredDirectoryDataLength && offsetAfterSignature != declaredDirectoryDataLength) ||
+			(!decryptedDirectory && offset != directoryDataLength && offsetAfterSignature != directoryDataLength)) {
+			reportAmbiguity(checkAmbiguity, warnings, WARNING_TRAILING_CENTRAL_DIRECTORY_DATA);
+		}
+		if (duplicateFilename) {
+			reportAmbiguity(checkAmbiguity, warnings, WARNING_DUPLICATE_FILENAME);
+		}
+		const extractPrependedData = getOptionValue$1(zipReader, options, OPTION_EXTRACT_PREPENDED_DATA);
+		const extractAppendedData = getOptionValue$1(zipReader, options, OPTION_EXTRACT_APPENDED_DATA);
+		const splitZipSignatureLength = (checkAmbiguity || extractPrependedData) && filesLength &&
+			startOffset == SPLIT_ZIP_FILE_SIGNATURE_LENGTH && await startsWithSplitZipMarker(reader) ? SPLIT_ZIP_FILE_SIGNATURE_LENGTH : 0;
+		if (checkAmbiguity && (prependedDataLength > 0 || (filesLength && startOffset > splitZipSignatureLength))) {
+			throwAmbiguousArchive(WARNING_PREPENDED_DATA);
+		}
+		if (prependedDataLength > 0 || (filesLength && startOffset > SPLIT_ZIP_FILE_SIGNATURE_LENGTH)) {
+			addWarning(warnings, WARNING_PREPENDED_DATA);
+		}
+		if (diskNumber > lastDiskNumber || (!lastDiskNumber && (mismatchedDisks || (mismatchedDiskFilesLength && !decryptedDirectory)))) {
+			reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_DISK_NUMBERS);
+		}
+		if (prependedCentralDirectory) {
+			addWarning(warnings, WARNING_PREPENDED_CENTRAL_DIRECTORY);
+		}
+		for (const directoryEntry of directoryEntries) {
+			await readLocalHeader(directoryEntry, {}, {}, directoryEntry.filenameLength + directoryEntry.extraFieldLength + MAX_LOCAL_EXTRA_FIELD_DELTA);
+			throwIfAborted(signal);
+		}
+		if (extractPrependedData) {
+			zipReader.prependedData = startOffset > splitZipSignatureLength ?
+				await readUint8Array(reader, splitZipSignatureLength, startOffset - splitZipSignatureLength) :
+				EMPTY_UINT8_ARRAY;
+		}
+		zipReader.comment = commentLength ? await readUint8Array(reader, commentOffset + END_OF_CENTRAL_DIR_LENGTH, commentLength) : EMPTY_UINT8_ARRAY;
+		if (zip64EndOfDirectory && hasOtherZip64EndOfDirectory([...zip64Arrays, new Uint8Array(endOfDirectoryInfo.buffer), zipReader.comment])) {
+			reportAmbiguity(checkAmbiguity, warnings, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY);
+		}
+		if (extractAppendedData) {
+			zipReader.appendedData = appendedDataOffset < reader.size ? await readUint8Array(reader, appendedDataOffset, reader.size - appendedDataOffset) : EMPTY_UINT8_ARRAY;
+		}
+		throwIfAborted(signal);
+		return true;
 	}
 
 	class ZipReaderStream {
@@ -5467,7 +5636,14 @@
 			const pendingEntries = new Set();
 			this.readable = new ReadableStream({
 				async pull(controller) {
-					const { done, value } = await gen.next();
+					let result;
+					try {
+						result = await gen.next();
+					} catch (error) {
+						sourceController.error(error);
+						throw error;
+					}
+					const { done, value } = result;
 					if (done)
 						return controller.close();
 					const entryStream = createEntryStream(value, pendingEntries);
@@ -5492,7 +5668,7 @@
 					const entryStreams = Array.from(pendingEntries);
 					pendingEntries.clear();
 					sourceController.error(reason);
-					await Promise.allSettled(entryStreams.map(entryStream => entryStream.cancel(reason)));
+					await Promise.allSettled(entryStreams.map(entryStream => entryStream.abort(getAbortReason(reason))));
 					await Promise.allSettled([gen.return(), zipReader.close()]);
 				}
 			});
@@ -5503,13 +5679,21 @@
 	function createEntryStream(entry, pendingEntries) {
 		const { readable, writable } = new TransformStream();
 		let dataReader;
+		let entryController;
 		const entryStream = {
 			cancel: async reason => {
 				pendingEntries.delete(entryStream);
 				await (dataReader ? dataReader.cancel(reason) : readable.cancel(reason));
+			},
+			abort: reason => {
+				entryController.error(reason);
+				return entryStream.cancel(reason);
 			}
 		};
 		entryStream.readable = new ReadableStream({
+			start(controller) {
+				entryController = controller;
+			},
 			async pull(controller) {
 				if (!dataReader) {
 					dataReader = readable.getReader();
@@ -5607,7 +5791,8 @@
 					throw new Error(ERR_UNSUPPORTED_COMPRESSION);
 				}
 			}
-			const { offset: localHeaderOffset, checkLocalDirectory, localDirectory, warnings } = await readLocalHeader(zipEntry, fileEntry, options);
+			const signal = checkSignalOption(getOptionValue$1(zipEntry, options, OPTION_SIGNAL));
+			const { offset: localHeaderOffset, checkLocalDirectory, localDirectory, warnings } = await rejectOnAbort(readLocalHeader(zipEntry, fileEntry, options), signal);
 			const { dataOffset } = localDirectory;
 			const checkPasswordOnly = getOptionValue$1(zipEntry, options, OPTION_CHECK_PASSWORD_ONLY);
 			const encrypted = zipEntry.encrypted && (!passThroughEncryption || checkPasswordOnly);
@@ -5633,7 +5818,6 @@
 				throw new Error(ERR_ENTRY_DATA_OUT_OF_BOUNDS);
 			}
 			const size = compressedSize;
-			const signal = checkSignalOption(getOptionValue$1(zipEntry, options, OPTION_SIGNAL));
 			throwIfAborted(signal);
 			const checkOverlappingEntryOnly = getOptionValue$1(zipEntry, options, OPTION_CHECK_OVERLAPPING_ENTRY_ONLY);
 			const checkOverlappingEntry = checkOverlappingEntryOnly || getOptionValue$1(zipEntry, options, OPTION_CHECK_OVERLAPPING_ENTRY);
@@ -5682,7 +5866,7 @@
 				streamOptions: { signal, size, onstart, onprogress, onend }
 			};
 			if (rejectOverlappingEntry) {
-				await detectOverlappingEntry({
+				await rejectOnAbort(detectOverlappingEntry({
 					reader,
 					fileEntry,
 					index,
@@ -5694,7 +5878,7 @@
 					dataDescriptor: checkOverlappingEntry && (dataDescriptor || localDirectory.bitFlag.dataDescriptor),
 					extraFieldZip64: extraFieldZip64 || localDirectory.extraFieldZip64,
 					readRanges: checkOverlappingEntry ? readRanges : defaultReadRanges
-				});
+				}), signal);
 			}
 			if (checkOverlappingEntry) {
 				validateDataDescriptor(zipEntry, localDirectory, checkLocalDirectory ? UNDEFINED_VALUE : warnings);
@@ -6848,6 +7032,7 @@
 		ZipReader: ZipReader,
 		ZipReaderStream: ZipReaderStream,
 		getEntryDataDescriptorLength: getEntryDataDescriptorLength,
+		getStrictness: getStrictness,
 		isZipFile: isZipFile
 	});
 
@@ -7165,14 +7350,18 @@
 				reader = new BlobReader(await streamToBlob(reader.readable));
 				await initStream(reader);
 			}
-			const { ZipReader, getEntryDataDescriptorLength } = await Promise.resolve().then(function () { return zipReader; });
+			const { ZipReader, getStrictness, getEntryDataDescriptorLength } = await Promise.resolve().then(function () { return zipReader; });
 			const zipReader$1 = new ZipReader(reader, readerOptions);
+			const checkLocalHeaders = getStrictness({}, zipReader$1.options) == STRICTNESS_STRICT;
 			const keptEntries = [];
 			let entries;
 			try {
-				entries = await zipReader$1.getEntries();
+				entries = await zipReader$1.getEntries({ [GET_LOCAL_METADATA]: checkLocalHeaders });
 				for (const entry of entries) {
 					if (!filter || await filter(entry, getExistingEntry(fileEntries, entry.filename))) {
+						if (entry[GET_LOCAL_METADATA]) {
+							await entry[GET_LOCAL_METADATA]({});
+						}
 						keptEntries.push(entry);
 					}
 				}
@@ -11458,11 +11647,7 @@
 			for (let index = 0; node && index < path.length; index++) {
 				node = node.directory ? node.getChildByName(path[index]) : UNDEFINED_VALUE;
 			}
-			if (!node) {
-				node = this.entries.find(entry => entry && (entry == this.root || entry.isDescendantOf(this.root)) &&
-					entry.getRelativeName() == fullname);
-			}
-			return node;
+			return node || findByRelativeName(this.root, fullname);
 		}
 
 		getById(id) {
@@ -12400,6 +12585,27 @@
 		fs.entryIdCounter = 0;
 		fs.root = UNDEFINED_VALUE;
 		fs.root = new ZipDirectoryEntry(fs);
+	}
+
+	function findByRelativeName(root, fullname) {
+		let result = root.name == fullname ? root : UNDEFINED_VALUE;
+		const pendingDirectories = [{ directory: root, offset: 0 }];
+		while (pendingDirectories.length) {
+			const { directory, offset } = pendingDirectories.pop();
+			for (const child of directory.children) {
+				const { name } = child;
+				const nameLength = name.length;
+				if (fullname.startsWith(name, offset)) {
+					if (offset + nameLength == fullname.length && (!result || child.id < result.id)) {
+						result = child;
+					}
+					if (!nameLength || fullname[offset + nameLength] == "/") {
+						pendingDirectories.push({ directory: child, offset: nameLength ? offset + nameLength + 1 : offset });
+					}
+				}
+			}
+		}
+		return result;
 	}
 
 	function resetAndImport(fs, importFunction) {

@@ -40,5 +40,19 @@ async function test() {
 		throw new Error("missing entry should not be found");
 	}
 
+	// a renamed entry holding "/" in its name is located from its full name as well
+	inner.name = "x/y.txt";
+	if (inner.getFullname() != "sub/x/y.txt" || fs.find("sub/x/y.txt") != inner || fs.find("sub/x") !== undefined) {
+		throw new Error("entry with a '/' in its own name could not be found");
+	}
+
+	// looking for missing entries must not depend on the depth of the tree
+	fs.addText("d/".repeat(16000) + "deep.txt", TEXT_CONTENT);
+	for (let index = 0; index < 100; index++) {
+		if (fs.find("missing" + index) !== undefined) {
+			throw new Error("missing entry should not be found in a deep tree");
+		}
+	}
+
 	await zip.terminateWorkers();
 }

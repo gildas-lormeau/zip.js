@@ -39,6 +39,7 @@ async function test() {
 		await keepsTheWriterUsableWhenTheFilterThrows();
 		await rejectsAFilterWhichIsNotAFunction();
 		await copiesAnEntryWithManyZip64Fields();
+		await rejectsAMismatchedLocalHeaderInStrictMode();
 	} finally {
 		await zip.terminateWorkers();
 	}
@@ -656,6 +657,25 @@ async function rejectsAFilterWhichIsNotAFunction() {
 		throw new Error("expected an invalid function option error, got " + (error ? error.message : "no error"));
 	}
 	await checkEntries(await zipWriter.close(), []);
+}
+
+async function rejectsAMismatchedLocalHeaderInStrictMode() {
+	const source = await buildZipFile(["a.txt", "b.txt"]);
+	const mismatchedSource = source.slice();
+	// first character of the filename in the first local file header
+	mismatchedSource[30] = "z".charCodeAt(0);
+	const readerOptions = { strictness: "strict" };
+	for (const filter of [undefined, () => true]) {
+		await expectAppendZipError(mismatchedSource, { filter, readerOptions }, zip.ERR_AMBIGUOUS_ARCHIVE, "a mismatched local filename");
+		for (const [data, options] of [[source, { filter, readerOptions }], [mismatchedSource, { filter }]]) {
+			const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+			await zipWriter.appendZip(new zip.Uint8ArrayReader(data), options);
+			await checkEntries(await zipWriter.close(), ["a.txt", "b.txt"], { strictness: "balanced" });
+		}
+	}
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await zipWriter.appendZip(new zip.Uint8ArrayReader(mismatchedSource), { filter: entry => entry.filename == "b.txt", readerOptions });
+	await checkEntries(await zipWriter.close(), ["b.txt"]);
 }
 
 async function copiesAnEntryWithManyZip64Fields() {

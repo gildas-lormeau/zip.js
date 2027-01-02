@@ -70,7 +70,19 @@ async function checkCancelReleasesTheEntryBeingRead(unreadReadables) {
 	entryReader.releaseLock();
 	unreadReadables.push(entry.readable);
 	await withTimeout(reader.cancel(), "cancelling the entries stream while an entry is being read");
+	await checkInterruptedRead(entry.readable);
 	await withTimeout(zip.terminateWorkers(), "terminateWorkers() after a cancelled read");
+}
+
+// The content is incomplete, so the read must fail instead of ending as if it was complete.
+async function checkInterruptedRead(readable) {
+	let error;
+	try {
+		await withTimeout(readTextFromReadable(readable), "reading an interrupted entry");
+	} catch (readError) {
+		error = readError;
+	}
+	assert(error && error.name == "AbortError", "an interrupted read must fail with an AbortError, got " + error);
 }
 
 // The generator buffers the source before yielding, so a cancel that waits for it to finish blocks

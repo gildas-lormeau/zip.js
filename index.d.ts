@@ -1116,7 +1116,8 @@ export interface HttpRangeOptions {
   /**
    * The function used to fetch the data. It takes precedence over {@link HttpRangeOptions#useXHR}
    * when set. The returned object must expose the `status`, `statusText` and `headers` properties,
-   * and the `arrayBuffer()` method of the `Response` class.
+   * and the `arrayBuffer()` method of the `Response` class. It must also expose the `body` property when
+   * `Range` headers are used.
    *
    * @defaultValue `fetch`
    */
@@ -1452,8 +1453,10 @@ export class ZipReaderStream<T> {
    * chunk, so they are readable on it once its `readable` property has been consumed.
    *
    * An entry is decompressed on demand, when its `readable` property starts being read, so a chunk
-   * whose data is never read costs nothing and skipping entries is free. Cancelling this stream
-   * releases the entry being read, cancels the source and closes the underlying {@link ZipReader}.
+   * whose data is never read costs nothing and skipping entries is free. Cancelling this stream, e.g. by
+   * leaving a `for await` loop, releases the entry being read, cancels the source and closes the underlying
+   * {@link ZipReader}. The `readable` property of the entry being read then fails with the reason of the
+   * cancellation, or with an `AbortError` when there is none: read the entry to its end before leaving the loop.
    */
   readable: ReadableStream<
     Omit<Entry, "getData"> & { readable?: ReadableStream<Uint8Array> }
@@ -1617,8 +1620,8 @@ export class ZipReader<Type> {
   /**
    * Closes the zip file
    *
-   * @remarks It cancels the `ReadableStream` instance passed to the constructor when nothing has been read
-   * from it, which is the only resource a {@link ZipReader} instance can hold. It does nothing otherwise: the
+   * @remarks It cancels the `ReadableStream` instances passed to the constructor when nothing has been read
+   * from them, which are the only resources a {@link ZipReader} instance can hold. It does nothing otherwise: the
    * stream is already consumed once {@link ZipReader#getEntries} has read the entries into memory, and the
    * {@link Reader} instances are never closed, they belong to the caller. The entries returned by
    * {@link ZipReader#getEntries} can therefore still be read after calling it.
@@ -2105,6 +2108,10 @@ export interface ZipReaderOptions {
    * entry is being read rejects the operation as well, whether its compressed data is still being
    * consumed or its content still being written; on those engines, the content is written to the end
    * before the operation is rejected.
+   *
+   * An operation waiting for a {@link Reader} or for a free web worker is rejected without waiting any longer. A
+   * pending call to {@link Reader#readUint8Array} is not cancelled, e.g. the HTTP request it has sent: use
+   * {@link HttpRangeOptions#fetch} to pass the signal to the request.
    */
   signal?: AbortSignal;
   /**
@@ -3497,6 +3504,12 @@ export interface ZipWriterAppendZipOptions {
    * duplicate check and the `filter` option see, and {@link ZipReaderConstructorOptions#password} to let
    * `filter` read the data of encrypted entries with {@link FileEntry#getData}. The bytes of the entries are copied
    * as-is whatever the options are.
+   *
+   * The local file headers of the copied entries are compared with the central directory only when
+   * {@link ZipReaderConstructorOptions#strictness} is `"strict"`: the method then throws
+   * {@link ERR_AMBIGUOUS_ARCHIVE} if they disagree and leaves the current zip unchanged. Otherwise, such an entry is
+   * copied although {@link FileEntry#getData} may reject it. To check it, call {@link FileEntry#getData} in `filter`
+   * with {@link ZipReaderOptions#checkOverlappingEntryOnly} set to `true`.
    *
    * A value which is neither an object nor unset throws an {@link ERR_INVALID_READER_OPTIONS} error.
    */
@@ -6097,8 +6110,8 @@ export const WARNING_DIRECTORY_WITH_DATA: string;
 export const WARNING_MISMATCHED_UNICODE_PATH: string;
 /**
  * Warning reason: the disk numbers or the number of entries on the disk, stored in the end of central directory
- * records, describe a split zip file while the zip file is not split, or the central directory starts on a disk that
- * follows the last one (see {@link ZipReader#warnings}). Another reader may reject the zip file or ignore its
+ * records, describe a split zip file while the zip file is not split, or the central directory or an entry starts on
+ * a disk that follows the last one (see {@link ZipReader#warnings}). Another reader may reject the zip file or ignore its
  * central directory; the reason of {@link ERR_AMBIGUOUS_ARCHIVE} under `strictness: "strict"`
  */
 export const WARNING_MISMATCHED_DISK_NUMBERS: string;

@@ -905,7 +905,8 @@ false
 
 The function used to fetch the data. It takes precedence over [HttpRangeOptions#useXHR](HttpRangeOptions.md#usexhr)
 when set. The returned object must expose the `status`, `statusText` and `headers` properties,
-and the `arrayBuffer()` method of the `Response` class.
+and the `arrayBuffer()` method of the `Response` class. It must also expose the `body` property when
+`Range` headers are used.
 
 #### Parameters
 

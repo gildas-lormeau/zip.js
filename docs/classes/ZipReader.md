@@ -218,8 +218,8 @@ Closes the zip file
 
 #### Remarks
 
-It cancels the `ReadableStream` instance passed to the constructor when nothing has been read
-from it, which is the only resource a ZipReader instance can hold. It does nothing otherwise: the
+It cancels the `ReadableStream` instances passed to the constructor when nothing has been read
+from them, which are the only resources a ZipReader instance can hold. It does nothing otherwise: the
 stream is already consumed once [ZipReader#getEntries](#getentries) has read the entries into memory, and the
 [Reader](Reader.md) instances are never closed, they belong to the caller. The entries returned by
 [ZipReader#getEntries](#getentries) can therefore still be read after calling it.

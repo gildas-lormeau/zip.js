@@ -355,6 +355,10 @@ entry is being read rejects the operation as well, whether its compressed data i
 consumed or its content still being written; on those engines, the content is written to the end
 before the operation is rejected.
 
+An operation waiting for a [Reader](../classes/Reader.md) or for a free web worker is rejected without waiting any longer. A
+pending call to [Reader#readUint8Array](../classes/Reader.md#readuint8array) is not cancelled, e.g. the HTTP request it has sent: use
+[HttpRangeOptions#fetch](HttpRangeOptions.md#fetch) to pass the signal to the request.
+
 #### Inherited from
 
 [`EntryGetDataOptions`](EntryGetDataOptions.md).[`signal`](EntryGetDataOptions.md#signal)

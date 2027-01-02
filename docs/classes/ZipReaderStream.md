@@ -74,8 +74,10 @@ The properties deposited on an entry while its data is read, i.e.
 chunk, so they are readable on it once its `readable` property has been consumed.
 
 An entry is decompressed on demand, when its `readable` property starts being read, so a chunk
-whose data is never read costs nothing and skipping entries is free. Cancelling this stream
-releases the entry being read, cancels the source and closes the underlying [ZipReader](ZipReader.md).
+whose data is never read costs nothing and skipping entries is free. Cancelling this stream, e.g. by
+leaving a `for await` loop, releases the entry being read, cancels the source and closes the underlying
+[ZipReader](ZipReader.md). The `readable` property of the entry being read then fails with the reason of the
+cancellation, or with an `AbortError` when there is none: read the entry to its end before leaving the loop.
 
 ***
 
