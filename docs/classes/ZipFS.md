@@ -1162,6 +1162,12 @@ The [ZipDirectoryEntry](ZipDirectoryEntry.md) instance.
 
 `void`
 
+#### Remarks
+
+When a detached entry has a name such as `"a/b.txt"`, the move places `"b.txt"`
+in the destination's `"a"` directory, creating that directory if necessary. Give a clone of
+the root a name with [ZipEntry#rename](ZipEntry.md#rename) before moving it.
+
 #### Throws
 
 [ERR\_INVALID\_FS\_ENTRY](../variables/ERR_INVALID_FS_ENTRY.md) if either entry belongs to a different filesystem,
@@ -1169,8 +1175,13 @@ a previous root or a rolled-back import.
 
 #### Throws
 
-[ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) if the destination is the root and the name of the entry
-starts with a letter followed by a colon or with a backslash.
+[ERR\_ENTRY\_EXISTS](../variables/ERR_ENTRY_EXISTS.md) if another entry already occupies the destination path or
+a file is used as a directory.
+
+#### Throws
+
+[ERR\_UNSAFE\_FILENAME](../variables/ERR_UNSAFE_FILENAME.md) if the entry has no name, or if the destination is the root
+and the first path component starts with a letter followed by a colon or with a backslash.
 
 ***
 

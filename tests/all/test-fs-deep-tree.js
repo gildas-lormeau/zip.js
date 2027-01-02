@@ -24,6 +24,16 @@ async function test() {
 		if (!fileEntry || await fileEntry.getText() != TEXT_CONTENT) {
 			throw new Error();
 		}
+		const clone = importedFs.root.clone(true);
+		clone.rename("copy");
+		importedFs.move(clone, importedFs.root);
+		const copy = importedFs.find("copy/" + filename);
+		if (!copy || copy === fileEntry || !copy.isDescendantOf(clone) || await copy.getText() != TEXT_CONTENT) {
+			throw new Error("the deep clone must contain an independent copy of the file entry");
+		}
+		if (importedFs.isPasswordProtected() || !await importedFs.checkPassword("unused")) {
+			throw new Error("the deep tree contains only unprotected files");
+		}
 	} finally {
 		await zip.terminateWorkers();
 	}

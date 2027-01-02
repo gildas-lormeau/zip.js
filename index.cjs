@@ -11069,25 +11069,12 @@ class ZipEntry {
 		checkTree(zipEntry.fs, zipEntry);
 		if (name !== zipEntry.name) {
 			checkEntryName(zipEntry.parent, name);
-		}
-		let parent = zipEntry.parent;
-		if (parent) {
-			const path = splitPath(name);
-			if (path) {
-				name = path.pop();
-				parent = getPathParent(parent, path, zipEntry);
-			}
-			const existingChild = parent.getChildByName(name);
-			if (existingChild && existingChild != zipEntry) {
-				throw new Error(ERR_ENTRY_EXISTS);
-			}
-			if (parent != zipEntry.parent) {
-				detach(zipEntry);
-				attach(parent, zipEntry);
-				registerEntries(zipEntry.fs, zipEntry);
+			if (zipEntry.parent) {
+				moveEntry(zipEntry, zipEntry.parent, name);
+			} else {
+				zipEntry.name = name;
 			}
 		}
-		zipEntry.name = name;
 	}
 
 	setOptions(options) {
@@ -11114,6 +11101,14 @@ class ZipFileEntry extends ZipEntry {
 
 	async getData(writer, options = {}) {
 		const zipEntry = this;
+		const signal = checkSignalOption(options.signal);
+		if (signal && signal.aborted) {
+			const reason = getAbortReason(signal.reason);
+			if (writer && (!options.preventClose || ownsWritable(writer))) {
+				await abortWritable(writer.writable || writer, reason);
+			}
+			throw reason;
+		}
 		if (!writer || (writer.constructor == zipEntry.Writer && zipEntry.data && keepsContentType(writer, zipEntry.data))) {
 			return zipEntry.data;
 		} else {
@@ -11132,7 +11127,6 @@ class ZipFileEntry extends ZipEntry {
 				} else {
 					await Promise.all([initStream(reader), initStream(writer, dataSize)]);
 				}
-				const signal = checkSignalOption(options.signal);
 				const readable = createProgressReadable(zipEntry, reader, options, signal);
 				const preventClose = !ownsWritable(writer) && Boolean(options.preventClose);
 				updateReaderSize(zipEntry, reader);
@@ -11253,11 +11247,14 @@ class ZipDirectoryEntry extends ZipEntry {
 		const zipEntry = this;
 		const clonedEntry = new ZipDirectoryEntry(zipEntry.fs, zipEntry.name, zipEntry);
 		if (deepClone) {
-			clonedEntry.children = zipEntry.children.map(child => {
-				const childClone = child.clone(deepClone);
-				childClone.parent = clonedEntry;
-				return childClone;
-			});
+			const parents = [clonedEntry];
+			for (const [child, depth] of walkChildren(zipEntry)) {
+				const childClone = child.clone();
+				attach(parents[depth - 1], childClone);
+				if (child.directory) {
+					parents[depth] = childClone;
+				}
+			}
 		}
 		return clonedEntry;
 	}
@@ -11561,7 +11558,9 @@ class ZipDirectoryEntry extends ZipEntry {
 			options.bufferedWrite = true;
 		}
 		const readerOptions = checkReaderOptions(options.readerOptions);
-		const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter));
+		const signal = checkSignalOption(options.signal === UNDEFINED_VALUE && zipWriterProvided && writer.options ? writer.options.signal : options.signal);
+		const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter), signal);
+		throwIfAborted(signal);
 		const [readers] = await Promise.all([
 			initReaders(zipEntry, selectedEntries, readerOptions),
 			zipWriterProvided ? UNDEFINED_VALUE : initStream(writer)
@@ -11583,7 +11582,7 @@ class ZipDirectoryEntry extends ZipEntry {
 		if (options.bufferedWrite === UNDEFINED_VALUE) {
 			options.bufferedWrite = true;
 		}
-		const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter));
+		const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter), checkSignalOption(options.signal));
 		const children = Array.from(selectedEntries);
 		const entries = [];
 		for (const child of children) {
@@ -11628,10 +11627,8 @@ class ZipDirectoryEntry extends ZipEntry {
 	}
 
 	isPasswordProtected() {
-		const children = this.children;
-		for (let childIndex = 0; childIndex < children.length; childIndex++) {
-			const child = children[childIndex];
-			if (child.isPasswordProtected()) {
+		for (const [child] of walkChildren(this)) {
+			if (!child.directory && child.isPasswordProtected()) {
 				return true;
 			}
 		}
@@ -11639,8 +11636,13 @@ class ZipDirectoryEntry extends ZipEntry {
 	}
 
 	async checkPassword(password, options = {}) {
-		const children = this.children;
-		const result = await Promise.all(children.map(child => child.checkPassword(password, options)));
+		const checks = [];
+		for (const [child] of walkChildren(this)) {
+			if (!child.directory) {
+				checks.push(child.checkPassword(password, options));
+			}
+		}
+		const result = await Promise.all(checks);
 		return !result.includes(false);
 	}
 }
@@ -11679,30 +11681,16 @@ class ZipFS {
 		checkTree(this, destination);
 		if (entry == this.root) {
 			throw new Error(ERR_ROOT_DIRECTORY_NOT_MOVABLE);
-		} else {
-			if (destination.directory) {
-				if (!destination.isDescendantOf(entry)) {
-					if (entry != destination) {
-						const existingChild = destination.getChildByName(entry.name);
-						if (existingChild) {
-							if (existingChild != entry) {
-								throw new Error(ERR_ENTRY_EXISTS);
-							}
-						} else {
-							if (destination == this.root && isAbsolutePathPart(entry.name)) {
-								throwUnsafeFilename(entry.name);
-							}
-							detach(entry);
-							attach(destination, entry);
-							registerEntries(this, entry);
-						}
-					}
-				} else {
-					throw new Error(ERR_ANCESTOR_ENTRY);
-				}
-			} else {
-				throw new Error(ERR_TARGET_NOT_DIRECTORY);
-			}
+		}
+		if (!destination.directory) {
+			throw new Error(ERR_TARGET_NOT_DIRECTORY);
+		}
+		if (destination.isDescendantOf(entry)) {
+			throw new Error(ERR_ANCESTOR_ENTRY);
+		}
+		if (entry != destination && entry.parent != destination) {
+			checkPathStart(destination, entry.name);
+			moveEntry(entry, destination, entry.name);
 		}
 	}
 
@@ -11838,13 +11826,16 @@ function getSelectedSize(selectedEntries, getEntrySize) {
 	return size;
 }
 
-async function selectEntries(entry, filter) {
+async function selectEntries(entry, filter, signal) {
+	throwIfAborted(signal);
 	const selectedEntries = new Set();
 	const pendingDirectories = [entry];
 	let directoryIndex = 0;
 	while (directoryIndex < pendingDirectories.length) {
 		for (const child of pendingDirectories[directoryIndex++].children) {
-			if (!filter || await filter(child)) {
+			const include = !filter || await filter(child);
+			throwIfAborted(signal);
+			if (include) {
 				selectedEntries.add(child);
 				if (child.directory) {
 					pendingDirectories.push(child);
@@ -12486,8 +12477,7 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 		onend: UNDEFINED_VALUE,
 		preventClose: false
 	});
-	const selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter));
-	const totalSize = getSelectedSize(selectedEntries, entry => getExtractedSize(entry, getDataOptions));
+	let selectedEntries, totalSize;
 	const exportedEntryNames = [];
 	const pendingFiles = [];
 	let availableWriters = getConfiguration().maxWorkers;
@@ -12495,7 +12485,9 @@ async function exportFileSystemHandle(zipEntry, directoryHandle, options) {
 	let writtenSize = 0;
 	const releaseSignal = forwardAbort(sourceSignal, abortController);
 	try {
+		selectedEntries = await selectEntries(zipEntry, checkFunctionOption(options.filter), signal);
 		throwIfAborted(signal);
+		totalSize = getSelectedSize(selectedEntries, entry => getExtractedSize(entry, getDataOptions));
 		if (onstart) {
 			await callHandler(onstart, totalSize);
 		}
@@ -12674,13 +12666,30 @@ function findByRelativeName(root, fullname) {
 	return result;
 }
 
-function resetAndImport(fs, importFunction) {
+async function resetAndImport(fs, importFunction) {
 	const { entries, entryIdCounter, root } = fs;
 	resetFS(fs);
-	return importFunction(fs.root).catch(error => {
+	try {
+		return await importFunction(fs.root);
+	} catch (error) {
 		Object.assign(fs, { entries, entryIdCounter, root });
 		throw error;
-	});
+	}
+}
+
+function* walkChildren(directory) {
+	const stack = [directory.children.values()];
+	while (stack.length) {
+		const { value: child, done } = stack[stack.length - 1].next();
+		if (done) {
+			stack.pop();
+		} else {
+			yield [child, stack.length];
+			if (child.directory) {
+				stack.push(child.children.values());
+			}
+		}
+	}
 }
 
 function collectChildren(directory, recursive) {
@@ -12730,8 +12739,15 @@ function createChild(parent, name, params, directory) {
 }
 
 function checkEntryName(parent, name) {
-	const firstPathPart = name.split("/").find(pathPart => pathPart != "" && pathPart != ".");
-	if (!firstPathPart || PARENT_DIRECTORY_REGEXP.test(name) || (parent && parent == parent.fs.root && isAbsolutePathPart(firstPathPart))) {
+	if (PARENT_DIRECTORY_REGEXP.test(name)) {
+		throwUnsafeFilename(name);
+	}
+	checkPathStart(parent, name);
+}
+
+function checkPathStart(parent, name) {
+	const firstPathPart = name && name.split("/").find(pathPart => pathPart != "" && pathPart != ".");
+	if (!firstPathPart || (parent && parent == parent.fs.root && isAbsolutePathPart(firstPathPart))) {
 		throwUnsafeFilename(name);
 	}
 }
@@ -12763,6 +12779,24 @@ function splitPath(name) {
 			return path;
 		}
 	}
+}
+
+function moveEntry(entry, parent, name) {
+	const path = splitPath(name);
+	if (path) {
+		name = path.pop();
+		parent = getPathParent(parent, path, entry);
+	}
+	const existingChild = parent.getChildByName(name);
+	if (existingChild && existingChild != entry) {
+		throw new Error(ERR_ENTRY_EXISTS);
+	}
+	if (parent != entry.parent) {
+		detach(entry);
+		attach(parent, entry);
+		registerEntries(entry.fs, entry);
+	}
+	entry.name = name;
 }
 
 function getPathParent(parent, path, movedEntry) {

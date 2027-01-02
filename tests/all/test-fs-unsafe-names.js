@@ -17,6 +17,7 @@ async function test() {
 		addAndRenameRejectNamelessNames();
 		renameRejectsUnsafeNames();
 		moveRejectsAbsoluteNamesAtTheRoot();
+		moveChecksDetachedNames();
 		safeNamesStayAccepted();
 		await nestedFileSystemNamesStayAccepted();
 		await importsFollowFilenameValidation();
@@ -94,6 +95,25 @@ function moveRejectsAbsoluteNamesAtTheRoot() {
 	}
 }
 
+function moveChecksDetachedNames() {
+	const fs = new zip.ZipFS();
+	const folder = fs.addDirectory("folder");
+	const clone = fs.root.clone(true);
+	for (const destination of [fs.root, folder]) {
+		expectUnsafe(() => fs.move(clone, destination), clone.name);
+	}
+	clone.rename("./C:copy");
+	expectUnsafe(() => fs.move(clone, fs.root), clone.name);
+	if (clone.parent || fs.getById(clone.id) || fs.children.length != 1 || folder.children.length) {
+		throw new Error("a rejected move attached a detached clone");
+	}
+	clone.rename("copy");
+	fs.move(clone, folder);
+	if (fs.find("folder/copy/folder") !== clone.children[0]) {
+		throw new Error("a named root clone must be movable");
+	}
+}
+
 function safeNamesStayAccepted() {
 	const fs = new zip.ZipFS();
 	for (const name of SAFE_NAMES) {
@@ -148,6 +168,13 @@ async function importsFollowFilenameValidation() {
 	await tolerantFs.importUint8Array(unsafeData, { filenameValidation: "tolerant" });
 	if (!tolerantFs.find("../outside.txt") || !tolerantFs.find("C:x") || !tolerantFs.find("\\x") || !tolerantFs.find("dir/a\\..\\b")) {
 		throw new Error("a tolerant import must keep accepting any name");
+	}
+	const target = tolerantFs.addDirectory("target");
+	for (const entry of [tolerantFs.find("dir/a\\..\\b"), tolerantFs.find("..")]) {
+		tolerantFs.move(entry, target);
+		if (tolerantFs.find("target/" + entry.name) !== entry || tolerantFs.getById(entry.id) !== entry) {
+			throw new Error("moving an entry must preserve a name accepted by tolerant import");
+		}
 	}
 	let error;
 	try {

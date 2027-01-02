@@ -26,6 +26,7 @@ async function test() {
 		testSlashedNamesBuildTheTree();
 		await testSlashedNamesRoundTrip();
 		testRename();
+		await testMoveWithPath();
 	} finally {
 		await zip.terminateWorkers();
 	}
@@ -327,6 +328,29 @@ function testRename() {
 	checkThrowsSync(() => sibling.rename("moved"), ERR_ENTRY_EXISTS, "renaming onto an existing sibling must throw");
 	const directory = fs.addDirectory("directory");
 	checkThrowsSync(() => directory.rename("directory/inner"), ERR_ANCESTOR_ENTRY, "renaming an entry into itself must throw");
+}
+
+async function testMoveWithPath() {
+	const fs = new zip.ZipFS();
+	const file = fs.addText("a/b.txt", FIRST_CONTENT);
+	const clone = file.clone();
+	for (const path of ["a/b.txt", "./a//b.txt", "a/b.txt/child"]) {
+		clone.rename(path);
+		checkThrowsSync(() => fs.move(clone, fs.root), ERR_ENTRY_EXISTS, "a move must check the resolved path");
+		if (clone.parent || clone.name != path || fs.getById(clone.id) || fs.find("a/b.txt") !== file) {
+			throw new Error("a rejected move must leave the clone detached and the original in place");
+		}
+	}
+	clone.rename("a/./sub//copy.txt");
+	fs.move(clone, fs.root);
+	if (clone.name != "copy.txt" || clone.parent !== fs.find("a/sub") || fs.find("a/sub/copy.txt") !== clone ||
+		fs.getById(clone.id) !== clone || fs.children.length != 1) {
+		throw new Error("a move must reuse existing directories and create missing ones");
+	}
+	const names = await getExportedFilenames(fs);
+	if (names.sort().join() != "a/b.txt,a/sub/copy.txt") {
+		throw new Error("unexpected paths after moving a clone: " + names.join());
+	}
 }
 
 // the writer refuses to store the same name twice, so the duplicate is made by patching the bytes

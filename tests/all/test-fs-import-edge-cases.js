@@ -10,6 +10,7 @@ export { test };
 async function test() {
 	zip.configure({ chunkSize: 128, useWebWorkers: true });
 	try {
+		await testReaderConstructionFailure();
 		await testImplicitDirectoryMetadata();
 		await testExplicitDirectoryMetadata();
 		await testDirectoryWithoutSlash();
@@ -17,6 +18,25 @@ async function test() {
 		await testReadOptionsPrecedence();
 	} finally {
 		await zip.terminateWorkers();
+	}
+}
+
+async function testReaderConstructionFailure() {
+	const fs = new zip.ZipFS();
+	const root = fs.root;
+	const file = fs.addText("before.txt", TEXT_CONTENT);
+	const failure = new Error("cannot read size");
+	const blob = new Blob();
+	Object.defineProperty(blob, "size", { get() { throw failure; } });
+	let caught;
+	try {
+		await fs.importBlob(blob);
+	} catch (error) {
+		caught = error;
+	}
+	if (caught !== failure || fs.root !== root || fs.getById(file.id) !== file || fs.find(file.name) !== file ||
+		fs.addText("after.txt", TEXT_CONTENT).id != file.id + 1) {
+		throw new Error("a reader construction failure must restore the previous filesystem");
 	}
 }
 

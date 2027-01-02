@@ -13,9 +13,10 @@ Unsafe filename error
 ## Remarks
 
 Thrown when reading an archive containing an entry whose filename is rejected by
-[GetEntriesOptions#filenameValidation](../interfaces/GetEntriesOptions.md#filenamevalidation), and by the `{@link ZipDirectoryEntry}#add*()` methods and
-[ZipEntry#rename](../classes/ZipEntry.md#rename) when the name holds a `".."` component, and by them and [ZipFS#move](../classes/ZipFS.md#move)
-when a name placed at the root starts with a letter followed by a colon or with a backslash. The
-`{@link ZipDirectoryEntry}#import*()` methods also throw it when the name of a file holds nothing but dots standing
-for the current directory and slashes, or is empty. The thrown error carries the offending name in its `filename`
-property.
+[GetEntriesOptions#filenameValidation](../interfaces/GetEntriesOptions.md#filenamevalidation). The `{@link ZipDirectoryEntry}#add*()` methods,
+[ZipEntry#rename](../classes/ZipEntry.md#rename) and [ZipFS#move](../classes/ZipFS.md#move) throw it when the name has no component other than
+`"."` and empty strings, or starts at the root with a drive letter followed by a colon or with a
+backslash. Adding or renaming an entry also rejects a `".."` component. Moving an entry preserves
+such a component accepted by a tolerant import. The `{@link ZipDirectoryEntry}#import*()` methods
+also reject files whose names contain only slashes and `"."` components or are empty.
+The thrown error carries the offending name in its `filename` property.

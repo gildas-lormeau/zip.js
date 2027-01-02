@@ -38,15 +38,21 @@ async function readerSignalTakesPrecedence() {
 async function abortedDuringFilter() {
 	const fs = new zip.ZipFS();
 	fs.addText("file.txt", "content");
+	fs.addText("second.txt", "other");
 	const controller = new AbortController();
+	let visited = 0;
 	const error = await captureError(() => fs.exportFileSystemHandle({}, {
 		signal: controller.signal,
 		async filter() {
+			visited++;
 			controller.abort(new Error(USER_ABORT_MESSAGE));
 			return true;
 		}
 	}));
 	assertUserAbort(error, "aborted during filter");
+	if (visited != 1 || !error.exportedEntryNames || error.exportedEntryNames.length) {
+		throw new Error("cancelling the filter must stop traversal and report no completed files");
+	}
 }
 
 async function abortedBeforeExport() {

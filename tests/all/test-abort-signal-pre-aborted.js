@@ -1,4 +1,4 @@
-/* global AbortController, AbortSignal */
+/* global AbortController, AbortSignal, Blob, WritableStream */
 
 import * as zip from "../zip-lib.js";
 
@@ -22,6 +22,9 @@ async function test() {
 	try {
 		await checkWriterRejects();
 		await checkReaderRejects();
+		await checkFilesystemReads();
+		await checkFilesystemExports();
+		await checkSuppliedWriterSignal();
 		await checkWriterRejectsWithoutReason();
 		await checkUnabortedSignalStillWorks();
 	} finally {
@@ -51,6 +54,74 @@ async function checkReaderRejects() {
 	} finally {
 		await reader.close();
 	}
+}
+
+async function checkFilesystemReads() {
+	const fs = new zip.ZipFS();
+	const file = fs.addReadable(FILENAME, new Blob([TEXT_CONTENT]).stream());
+	const controller = new AbortController();
+	const reason = new Error("cancel read");
+	controller.abort(reason);
+	const options = { signal: controller.signal };
+	for (const preventClose of [false, true]) {
+		let aborted;
+		const writable = new WritableStream({
+			abort(error) {
+				aborted = error;
+			}
+		});
+		const error = await captureError(() => file.getData(writable, { ...options, preventClose }));
+		assertAborted(error, reason, "reading into a writable");
+		assert(!writable.locked && aborted === (preventClose ? undefined : error), "unexpected writable state after cancellation");
+		if (preventClose) {
+			await writable.getWriter().close();
+		}
+	}
+	assertAborted(await captureError(() => file.getText(undefined, options)), reason, "reading a stream");
+	assert(await file.getText() == TEXT_CONTENT, "an aborted read consumed the stream");
+	const text = fs.addText("text", TEXT_CONTENT);
+	assertAborted(await captureError(() => text.getText(undefined, options)), reason, "reading stored text");
+}
+
+async function checkFilesystemExports() {
+	for (const abortBefore of [true, false]) {
+		const fs = new zip.ZipFS();
+		fs.addReadable(FILENAME, new Blob([TEXT_CONTENT]).stream());
+		fs.addText("second", TEXT_CONTENT);
+		const controller = new AbortController();
+		const reason = new Error("cancel export");
+		let visited = 0;
+		if (abortBefore) {
+			controller.abort(reason);
+		}
+		const error = await captureError(() => fs.exportBlob({
+			signal: controller.signal,
+			async filter() {
+				visited++;
+				controller.abort(reason);
+				return true;
+			}
+		}));
+		assertAborted(error, reason, "exportBlob()");
+		assert(visited == (abortBefore ? 0 : 1), "filtering continued after cancellation");
+		const copy = new zip.ZipFS();
+		await copy.importBlob(await fs.exportBlob());
+		assert(await copy.find(FILENAME).getText() == TEXT_CONTENT, "an aborted export consumed the stream");
+	}
+}
+
+async function checkSuppliedWriterSignal() {
+	const fs = new zip.ZipFS();
+	fs.addReadable(FILENAME, new Blob([TEXT_CONTENT]).stream());
+	const controller = new AbortController();
+	const reason = new Error("cancel writer");
+	controller.abort(reason);
+	const writer = new zip.ZipWriter(new zip.BlobWriter(), { signal: controller.signal });
+	assertAborted(await captureError(() => fs.exportZip(writer)), reason, "exportZip(writer)");
+	await fs.exportZip(writer, { signal: new AbortController().signal });
+	const copy = new zip.ZipFS();
+	await copy.importBlob(await writer.close());
+	assert(await copy.find(FILENAME).getText() == TEXT_CONTENT, "an explicit export signal must override the writer signal");
 }
 
 async function checkWriterRejectsWithoutReason() {

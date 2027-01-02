@@ -5371,11 +5371,18 @@ export class ZipFS {
   /**
    * Moves a {@link ZipEntry} instance and its children into a {@link ZipDirectoryEntry} instance
    *
+   * @remarks When a detached entry has a name such as `"a/b.txt"`, the move places `"b.txt"`
+   * in the destination's `"a"` directory, creating that directory if necessary. Give a clone of
+   * the root a name with {@link ZipEntry#rename} before moving it.
+   *
    * @throws {@link ERR_INVALID_FS_ENTRY} if either entry belongs to a different filesystem,
    * a previous root or a rolled-back import.
    *
-   * @throws {@link ERR_UNSAFE_FILENAME} if the destination is the root and the name of the entry
-   * starts with a letter followed by a colon or with a backslash.
+   * @throws {@link ERR_ENTRY_EXISTS} if another entry already occupies the destination path or
+   * a file is used as a directory.
+   *
+   * @throws {@link ERR_UNSAFE_FILENAME} if the entry has no name, or if the destination is the root
+   * and the first path component starts with a letter followed by a colon or with a backslash.
    *
    * @param entry The {@link ZipEntry} instance to move.
    * @param destination The {@link ZipDirectoryEntry} instance.
@@ -5754,12 +5761,13 @@ export const ERR_ENCRYPTED_CENTRAL_DIRECTORY: string;
  * Unsafe filename error
  *
  * @remarks Thrown when reading an archive containing an entry whose filename is rejected by
- * {@link GetEntriesOptions#filenameValidation}, and by the `{@link ZipDirectoryEntry}#add*()` methods and
- * {@link ZipEntry#rename} when the name holds a `".."` component, and by them and {@link ZipFS#move}
- * when a name placed at the root starts with a letter followed by a colon or with a backslash. The
- * `{@link ZipDirectoryEntry}#import*()` methods also throw it when the name of a file holds nothing but dots standing
- * for the current directory and slashes, or is empty. The thrown error carries the offending name in its `filename`
- * property.
+ * {@link GetEntriesOptions#filenameValidation}. The `{@link ZipDirectoryEntry}#add*()` methods,
+ * {@link ZipEntry#rename} and {@link ZipFS#move} throw it when the name has no component other than
+ * `"."` and empty strings, or starts at the root with a drive letter followed by a colon or with a
+ * backslash. Adding or renaming an entry also rejects a `".."` component. Moving an entry preserves
+ * such a component accepted by a tolerant import. The `{@link ZipDirectoryEntry}#import*()` methods
+ * also reject files whose names contain only slashes and `"."` components or are empty.
+ * The thrown error carries the offending name in its `filename` property.
  */
 export const ERR_UNSAFE_FILENAME: string;
 /**
