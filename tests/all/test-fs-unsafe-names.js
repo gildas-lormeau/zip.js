@@ -18,6 +18,7 @@ async function test() {
 		safeNamesStayAccepted();
 		await nestedFileSystemNamesStayAccepted();
 		await importsFollowFilenameValidation();
+		await importsRejectFilesWithoutName();
 	} finally {
 		zip.resetConfiguration();
 	}
@@ -140,6 +141,32 @@ async function importsFollowFilenameValidation() {
 	}
 	if (!error || error.message != zip.ERR_UNSAFE_FILENAME) {
 		throw new Error("the default import must keep rejecting unsafe names");
+	}
+}
+
+async function importsRejectFilesWithoutName() {
+	for (const name of ["", ".", "./."]) {
+		const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+		await writer.add("file.txt", new zip.TextReader("content"));
+		await writer.add(name, new zip.TextReader("content"));
+		const data = await writer.close();
+		const fs = new zip.ZipFS();
+		let error;
+		try {
+			await fs.importUint8Array(data);
+		} catch (caught) {
+			error = caught;
+		}
+		expectUnsafe(() => {
+			throw error;
+		}, name);
+		if (fs.children.length) {
+			throw new Error("a rejected import changed the tree");
+		}
+		await fs.importUint8Array(data, { filter: ({ filename }) => filename != name });
+		if (!fs.find("file.txt")) {
+			throw new Error("an entry without name must be skipped by the filter");
+		}
 	}
 }
 

@@ -1419,6 +1419,9 @@ export class Uint8ArrayWriter extends Writer<Uint8Array<ArrayBuffer>> {
  * central directory at the end. This class is a convenience wrapper around {@link ZipReader} for stream
  * sources, it does not extract entries while the data is still arriving.
  *
+ * As with {@link ZipReader#getEntriesGenerator}, some checks are made after the last entry has been returned: a zip
+ * file is accepted only once the stream has ended without an error.
+ *
  * @example
  * This example will take a zip file, decompress it and then save its files and directories to disk.
  * ```
@@ -1466,6 +1469,25 @@ export class ZipReaderStream<T> {
    * The writable stream.
    */
   writable: WritableStream<T>;
+
+  /**
+   * The non-fatal diagnostics on the zip file, i.e. the value of {@link ZipReader#warnings} for the underlying
+   * {@link ZipReader}.
+   *
+   * @remarks The array is empty until the first entry is read and is complete once {@link ZipReaderStream#readable}
+   * has ended, or has failed. The warnings on the data of an entry are deposited on the entry itself, see
+   * {@link EntryMetaData#warnings}.
+   *
+   * @example
+   * ```
+   * const zipReaderStream = new ZipReaderStream();
+   * for await (const entry of response.body.pipeThrough(zipReaderStream)) {
+   *   // read the entry
+   * }
+   * console.log(zipReaderStream.warnings);
+   * ```
+   */
+  readonly warnings: ArchiveWarning[];
 }
 
 /**
@@ -1610,6 +1632,10 @@ export class ZipReader<Type> {
   getEntries(options?: ZipReaderGetEntriesOptions): Promise<Entry[]>;
   /**
    * Returns a generator used to iterate on all the entries in the zip file
+   *
+   * @remarks Some checks need the whole central directory and are made after the last entry has been returned, e.g.
+   * the detection of duplicate filenames or of prepended data when {@link GetEntriesOptions#strictness} is
+   * `"strict"`. The zip file is accepted only once the iteration has ended without an error.
    *
    * @param options The options.
    * @returns An asynchronous generator of {@link Entry} instances.
@@ -2006,6 +2032,9 @@ export interface ZipReaderOptions {
   /**
    * `true` to check only if the password is valid.
    *
+   * The option is ignored by {@link FileEntry#arrayBuffer} and by the entries of {@link ZipReaderStream}, which always
+   * return the content.
+   *
    * @defaultValue false
    */
   checkPasswordOnly?: boolean;
@@ -2054,6 +2083,9 @@ export interface ZipReaderOptions {
    *  overlaps with another entry on which {@link FileEntry#getData} has already been called (with the option
    * `checkOverlappingEntry` or  `checkOverlappingEntryOnly` set to `true`) without trying to read the content of the
    * entry.
+   *
+   * {@link FileEntry#arrayBuffer} and the entries of {@link ZipReaderStream} always return the content, the option is
+   * the same as {@link ZipReaderOptions#checkOverlappingEntry} for them.
    *
    * @defaultValue false
    */
@@ -3668,7 +3700,8 @@ export interface ZipWriterConstructorOptions extends WorkerConfiguration {
    * `signal` option of `pipeTo` that the oldest supported engines ignore. A signal aborted while the
    * entry is being added rejects the operation as well, whether its content is still being read or
    * its compressed data still being written; on those engines, the data is written to the end before
-   * the operation is rejected.
+   * the operation is rejected. An entry waiting for its turn or for the previous entries to be written is
+   * rejected without waiting any longer, and the other entries are written normally.
    */
   signal?: AbortSignal;
   /**
@@ -5407,6 +5440,13 @@ export const ERR_HTTP_STATUS: string;
  */
 export const ERR_HTTP_RESOURCE_CHANGED: string;
 /**
+ * Incomplete disk error
+ *
+ * @remarks Thrown by {@link SplitDataReader} when the data of a disk is shorter than its size, or when its size has
+ * changed since the reader was initialized, e.g. because the download of a volume was truncated.
+ */
+export const ERR_INCOMPLETE_DISK: string;
+/**
  * Zip format error
  */
 export const ERR_BAD_FORMAT: string;
@@ -5708,8 +5748,10 @@ export const ERR_ENCRYPTED_CENTRAL_DIRECTORY: string;
  * @remarks Thrown when reading an archive containing an entry whose filename is rejected by
  * {@link GetEntriesOptions#filenameValidation}, and by the `{@link ZipDirectoryEntry}#add*()` methods and
  * {@link ZipEntry#rename} when the name holds a `".."` component, and by them and {@link ZipFS#move}
- * when a name placed at the root starts with a letter followed by a colon or with a backslash. The thrown
- * error carries the offending name in its `filename` property.
+ * when a name placed at the root starts with a letter followed by a colon or with a backslash. The
+ * `{@link ZipDirectoryEntry}#import*()` methods also throw it when the name of a file holds nothing but dots standing
+ * for the current directory and slashes, or is empty. The thrown error carries the offending name in its `filename`
+ * property.
  */
 export const ERR_UNSAFE_FILENAME: string;
 /**

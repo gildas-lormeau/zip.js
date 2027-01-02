@@ -529,6 +529,16 @@
 		return result;
 	}
 
+	function concatChunks(chunks, length) {
+		const result = new Uint8Array(length);
+		let offset = 0;
+		chunks.forEach(chunk => {
+			result.set(chunk, offset);
+			offset += chunk.length;
+		});
+		return result;
+	}
+
 	function toExactUint8Array(array) {
 		return array.byteOffset || array.byteLength != array.buffer.byteLength ? new Uint8Array(array) : array;
 	}
@@ -3682,6 +3692,7 @@
 	const MAX_SUCCESS_HTTP_STATUS = 299;
 	const ERR_HTTP_RANGE = "HTTP Range not supported";
 	const ERR_HTTP_RESOURCE_CHANGED = "HTTP resource changed";
+	const ERR_INCOMPLETE_DISK = "Incomplete disk";
 	const ERR_ITERATOR_COMPLETED_TOO_SOON = "Writer iterator completed too soon";
 	const ERR_WRITER_NOT_INITIALIZED = "Writer not initialized";
 	const ERR_WRITER_SIZE_NOT_WRITABLE = "Invalid writer (size must be writable)";
@@ -4180,13 +4191,7 @@
 			}
 			chunks.push(value);
 		}
-		const data = new Uint8Array(length);
-		let offset = 0;
-		chunks.forEach(chunk => {
-			data.set(chunk, offset);
-			offset += chunk.length;
-		});
-		return data;
+		return concatChunks(chunks, length);
 	}
 
 	async function cancelResponse({ body }) {
@@ -4223,10 +4228,13 @@
 						throw new Error(ERR_HTTP_RANGE);
 					}
 				} while (!value.length);
-				const chunk = value.length > windowRemainingLength ? value.subarray(0, windowRemainingLength) : value;
-				windowRemainingLength -= chunk.length;
-				remainingLength -= chunk.length;
-				controller.enqueue(chunk);
+				if (value.length > windowRemainingLength) {
+					bodyReader.cancel().catch(() => { });
+					throw new Error(ERR_HTTP_RANGE);
+				}
+				windowRemainingLength -= value.length;
+				remainingLength -= value.length;
+				controller.enqueue(value);
 				if (!windowRemainingLength) {
 					await closeWindow();
 					if (!remainingLength) {
@@ -4254,9 +4262,15 @@
 		}
 
 		async function closeWindow() {
-			const currentBodyReader = bodyReader;
+			let value, done;
+			do {
+				({ value, done } = await bodyReader.read());
+				if (!done && value.length) {
+					bodyReader.cancel().catch(() => { });
+					throw new Error(ERR_HTTP_RANGE);
+				}
+			} while (!done);
 			bodyReader = UNDEFINED_VALUE;
-			await currentBodyReader.cancel();
 		}
 	}
 
@@ -4539,31 +4553,44 @@
 
 		async readUint8Array(offset, length) {
 			const reader = this;
-			const { readers } = this;
-			let result;
-			let currentDiskNumber = 0;
-			let currentReaderOffset = offset;
-			while (readers[currentDiskNumber] && currentReaderOffset >= readers[currentDiskNumber].size) {
-				currentReaderOffset -= readers[currentDiskNumber].size;
-				currentDiskNumber++;
+			const { readers, diskOffsets, size } = reader;
+			const endOffset = Math.min(offset + length, size);
+			const chunks = [];
+			let dataLength = 0;
+			if (offset < size) {
+				let diskNumber = findDiskNumber(diskOffsets, offset);
+				do {
+					const diskOffset = diskOffsets[diskNumber];
+					const diskEndOffset = diskNumber + 1 < readers.length ? diskOffsets[diskNumber + 1] : size;
+					const diskReader = readers[diskNumber];
+					const chunkOffset = offset + dataLength;
+					const chunkLength = Math.min(endOffset, diskEndOffset) - chunkOffset;
+					const chunk = await readUint8Array(diskReader, chunkOffset - diskOffset, chunkLength);
+					if (chunk.length < chunkLength || diskReader.size != diskEndOffset - diskOffset) {
+						throw new Error(ERR_INCOMPLETE_DISK);
+					}
+					reader.lastDiskNumber = Math.max(diskNumber, reader.lastDiskNumber);
+					chunks.push(chunk);
+					dataLength += chunkLength;
+					diskNumber++;
+				} while (offset + dataLength < endOffset);
 			}
-			const currentReader = readers[currentDiskNumber];
-			if (currentReader) {
-				const currentReaderSize = currentReader.size;
-				if (currentReaderOffset + length <= currentReaderSize) {
-					result = await readUint8Array(currentReader, currentReaderOffset, length);
-				} else {
-					const chunkLength = currentReaderSize - currentReaderOffset;
-					const firstPart = await readUint8Array(currentReader, currentReaderOffset, chunkLength);
-					const secondPart = await reader.readUint8Array(offset + chunkLength, length - chunkLength);
-					result = concat(firstPart, secondPart);
-				}
-			} else {
-				result = EMPTY_UINT8_ARRAY;
-			}
-			reader.lastDiskNumber = Math.max(currentDiskNumber, reader.lastDiskNumber);
-			return result;
+			return chunks.length == 1 ? chunks[0] : concatChunks(chunks, dataLength);
 		}
+	}
+
+	function findDiskNumber(diskOffsets, offset) {
+		let first = 0;
+		let last = diskOffsets.length - 1;
+		while (first < last) {
+			const middle = Math.ceil((first + last) / 2);
+			if (diskOffsets[middle] <= offset) {
+				first = middle;
+			} else {
+				last = middle - 1;
+			}
+		}
+		return first;
 	}
 
 	class SplitDataWriter extends Stream {
@@ -5533,8 +5560,7 @@
 				const writer = new TransformStream();
 				const arrayBufferPromise = streamToBlob(writer.readable).then(blob => blob.arrayBuffer());
 				arrayBufferPromise.catch(() => { });
-				await fileEntry.getData(writer, entry, zipReader,
-					Object.assign({}, options, { preventClose: false }));
+				await fileEntry.getData(writer, entry, zipReader, getContentOptions(fileEntry, options));
 				return arrayBufferPromise;
 			};
 			offset = endOffset;
@@ -5638,7 +5664,7 @@
 					const { done, value } = result;
 					if (done)
 						return controller.close();
-					const entryStream = createEntryStream(value, pendingEntries);
+					const entryStream = createEntryStream(value, zipReader, pendingEntries);
 					const chunk = {
 						...value,
 						readable: entryStream.readable
@@ -5665,10 +5691,26 @@
 				}
 			});
 			this.writable = writable;
+			Object.defineProperty(this, "warnings", {
+				get: () => zipReader.warnings || [],
+				enumerable: true
+			});
 		}
 	}
 
-	function createEntryStream(entry, pendingEntries) {
+	function getContentOptions(zipReader, options = {}) {
+		const contentOptions = Object.assign({}, options, {
+			preventClose: false,
+			checkPasswordOnly: false,
+			checkOverlappingEntryOnly: false
+		});
+		if (getOptionValue$1(zipReader, options, OPTION_CHECK_OVERLAPPING_ENTRY_ONLY)) {
+			contentOptions[OPTION_CHECK_OVERLAPPING_ENTRY] = true;
+		}
+		return contentOptions;
+	}
+
+	function createEntryStream(entry, zipReader, pendingEntries) {
 		const { readable, writable } = new TransformStream();
 		let dataReader;
 		let entryController;
@@ -5705,7 +5747,7 @@
 
 		async function getData() {
 			try {
-				await entry.getData(writable, { preventClose: false });
+				await entry.getData(writable, getContentOptions(zipReader));
 			} catch (error) {
 				try {
 					await writable.abort(error);
@@ -7500,7 +7542,12 @@
 		if (zipWriter.activeEntries < getConfiguration().maxWorkers) {
 			zipWriter.activeEntries++;
 		} else {
-			await new Promise(resolve => zipWriter.pendingEntries.push(resolve));
+			try {
+				await waitPendingEntry(zipWriter, checkSignalOption(getOptionValue(zipWriter, options, OPTION_SIGNAL)));
+			} catch (error) {
+				zipWriter.filenames.delete(name);
+				throw error;
+			}
 		}
 		try {
 			return await addFile(zipWriter, name, reader, options);
@@ -7515,6 +7562,20 @@
 				zipWriter.activeEntries--;
 			}
 		}
+	}
+
+	function waitPendingEntry({ pendingEntries }, signal) {
+		return new Promise((resolve, reject) => {
+			const startEntry = () => {
+				stopListening();
+				resolve();
+			};
+			pendingEntries.push(startEntry);
+			const stopListening = listenAbort(signal, reason => {
+				pendingEntries.splice(pendingEntries.indexOf(startEntry), 1);
+				reject(reason);
+			});
+		});
 	}
 
 	async function abortWritable$1(zipWriter, error) {
@@ -8248,7 +8309,7 @@
 				directWrite = true;
 				zipWriter.directWrites++;
 				fileWriter = writer;
-				await lockPreviousFileEntry;
+				await rejectOnAbort(Promise.resolve(lockPreviousFileEntry), signal);
 				await requestLockWriter();
 			}
 			await initStream(fileWriter);
@@ -8278,7 +8339,7 @@
 			fileEntries.set(name, fileEntry);
 			fileEntry.filename = name;
 			if (bufferedWrite) {
-				await Promise.all([fileWriter.writable.getWriter().close(), lockPreviousFileEntry]);
+				await Promise.all([fileWriter.writable.getWriter().close(), rejectOnAbort(Promise.resolve(lockPreviousFileEntry), signal)]);
 				await requestLockWriter();
 				if (zipWriter.addSplitZipSignature) {
 					await writeSplitZipSignature(zipWriter, writer);
@@ -8346,11 +8407,18 @@
 		async function requestLockWriter() {
 			zipWriter.writerLocked = true;
 			const { lockWriter } = zipWriter;
-			zipWriter.lockWriter = new Promise(resolve => releaseLockWriter = () => {
+			let releaseLock;
+			zipWriter.lockWriter = new Promise(resolve => releaseLock = resolve);
+			try {
+				await rejectOnAbort(Promise.resolve(lockWriter), signal);
+			} catch (error) {
+				releaseLock(lockWriter);
+				throw error;
+			}
+			releaseLockWriter = () => {
 				zipWriter.writerLocked = false;
-				resolve();
-			});
-			await lockWriter;
+				releaseLock();
+			};
 		}
 
 		async function skipDiskIfNeeded() {
@@ -10808,6 +10876,9 @@
 					}
 					const path = entry.filename.split("/").filter(pathPart => pathPart != "" && pathPart != ".");
 					const name = path.pop();
+					if (!name && !entry.directory) {
+						throwUnsafeFilename(entry.filename);
+					}
 					let skippedEntry = false;
 					for (const pathPart of path) {
 						const previousParent = parent;
@@ -12270,6 +12341,7 @@
 	exports.ERR_HTTP_RANGE = ERR_HTTP_RANGE;
 	exports.ERR_HTTP_RESOURCE_CHANGED = ERR_HTTP_RESOURCE_CHANGED;
 	exports.ERR_HTTP_STATUS = ERR_HTTP_STATUS;
+	exports.ERR_INCOMPLETE_DISK = ERR_INCOMPLETE_DISK;
 	exports.ERR_INVALID_AUTHENTICATION_CODE = ERR_INVALID_AUTHENTICATION_CODE;
 	exports.ERR_INVALID_BASE_URI = ERR_INVALID_BASE_URI;
 	exports.ERR_INVALID_CODEC_DEFINITION = ERR_INVALID_CODEC_DEFINITION;

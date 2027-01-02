@@ -568,7 +568,8 @@ reason of the `AbortError`, or with `signal.reason` when it is set, without rely
 `signal` option of `pipeTo` that the oldest supported engines ignore. A signal aborted while the
 entry is being added rejects the operation as well, whether its content is still being read or
 its compressed data still being written; on those engines, the data is written to the end before
-the operation is rejected.
+the operation is rejected. An entry waiting for its turn or for the previous entries to be written is
+rejected without waiting any longer, and the other entries are written normally.
 
 ***
 

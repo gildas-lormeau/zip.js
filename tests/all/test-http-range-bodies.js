@@ -25,6 +25,7 @@ async function test() {
 			await checkRefusedResponses(data, options);
 		}
 		await checkEmptyChunks(data);
+		await checkWrongBodies(data);
 		await checkLateResponse(data);
 	} finally {
 		await zip.terminateWorkers();
@@ -72,6 +73,56 @@ async function checkEmptyChunks(data) {
 		}));
 	});
 	assert(content == CONTENT, "unexpected content with empty chunks");
+}
+
+// the body holds the whole file instead of the range, and no Content-Range header tells it
+async function checkWrongBodies(data) {
+	const offset = 100;
+	const size = 1000;
+	for (const chunkSize of [data.length, size, 300]) {
+		for (const wrongBody of [false, true]) {
+			let initialized;
+			const reader = new zip.HttpRangeReader(CONTENT_URL, {
+				fetch: async (_, init) => initialized ?
+					{ status: 206, statusText: "", headers: new Headers(), body: getChunks(wrongBody ? data : data.slice(offset, offset + size), chunkSize) } :
+					getResponse(data, init)
+			});
+			await reader.init();
+			initialized = true;
+			const reading = readLength(reader.createReadable({ offset, size }));
+			if (wrongBody) {
+				await expectFailure(reading);
+			} else {
+				assert(await reading == size, "unexpected length of the range");
+			}
+		}
+	}
+}
+
+function getChunks(data, chunkSize) {
+	let offset = 0;
+	return new ReadableStream({
+		pull(controller) {
+			if (offset < data.length) {
+				controller.enqueue(data.slice(offset, offset + chunkSize));
+				offset += chunkSize;
+			} else {
+				controller.close();
+			}
+		}
+	});
+}
+
+async function readLength(readable) {
+	const reader = readable.getReader();
+	let length = 0;
+	for (; ;) {
+		const { done, value } = await reader.read();
+		if (done) {
+			return length;
+		}
+		length += value.length;
+	}
 }
 
 async function checkLateResponse(data) {

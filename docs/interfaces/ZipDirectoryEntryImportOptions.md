@@ -183,6 +183,9 @@ zip file storing identical files only once.
 `checkOverlappingEntry` or  `checkOverlappingEntryOnly` set to `true`) without trying to read the content of the
 entry.
 
+[FileEntry#arrayBuffer](FileEntry.md#arraybuffer) and the entries of [ZipReaderStream](../classes/ZipReaderStream.md) always return the content, the option is
+the same as [ZipReaderOptions#checkOverlappingEntry](ZipReaderOptions.md#checkoverlappingentry) for them.
+
 #### Default Value
 
 ```ts
@@ -200,6 +203,9 @@ false
 > `optional` **checkPasswordOnly?**: `boolean`
 
 `true` to check only if the password is valid.
+
+The option is ignored by [FileEntry#arrayBuffer](FileEntry.md#arraybuffer) and by the entries of [ZipReaderStream](../classes/ZipReaderStream.md), which always
+return the content.
 
 #### Default Value
 

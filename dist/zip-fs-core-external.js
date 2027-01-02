@@ -554,6 +554,16 @@ function concat(first, second) {
 	return result;
 }
 
+function concatChunks(chunks, length) {
+	const result = new Uint8Array(length);
+	let offset = 0;
+	chunks.forEach(chunk => {
+		result.set(chunk, offset);
+		offset += chunk.length;
+	});
+	return result;
+}
+
 function toExactUint8Array(array) {
 	return array.byteOffset || array.byteLength != array.buffer.byteLength ? new Uint8Array(array) : array;
 }
@@ -3715,6 +3725,7 @@ const MIN_SUCCESS_HTTP_STATUS = 200;
 const MAX_SUCCESS_HTTP_STATUS = 299;
 const ERR_HTTP_RANGE = "HTTP Range not supported";
 const ERR_HTTP_RESOURCE_CHANGED = "HTTP resource changed";
+const ERR_INCOMPLETE_DISK = "Incomplete disk";
 const ERR_ITERATOR_COMPLETED_TOO_SOON = "Writer iterator completed too soon";
 const ERR_WRITER_NOT_INITIALIZED = "Writer not initialized";
 const ERR_WRITER_SIZE_NOT_WRITABLE = "Invalid writer (size must be writable)";
@@ -4213,13 +4224,7 @@ async function readResponseData(response, maximumLength) {
 		}
 		chunks.push(value);
 	}
-	const data = new Uint8Array(length);
-	let offset = 0;
-	chunks.forEach(chunk => {
-		data.set(chunk, offset);
-		offset += chunk.length;
-	});
-	return data;
+	return concatChunks(chunks, length);
 }
 
 async function cancelResponse({ body }) {
@@ -4256,10 +4261,13 @@ function createRangeReadable(httpReader, offset, size) {
 					throw new Error(ERR_HTTP_RANGE);
 				}
 			} while (!value.length);
-			const chunk = value.length > windowRemainingLength ? value.subarray(0, windowRemainingLength) : value;
-			windowRemainingLength -= chunk.length;
-			remainingLength -= chunk.length;
-			controller.enqueue(chunk);
+			if (value.length > windowRemainingLength) {
+				bodyReader.cancel().catch(() => { });
+				throw new Error(ERR_HTTP_RANGE);
+			}
+			windowRemainingLength -= value.length;
+			remainingLength -= value.length;
+			controller.enqueue(value);
 			if (!windowRemainingLength) {
 				await closeWindow();
 				if (!remainingLength) {
@@ -4287,9 +4295,15 @@ function createRangeReadable(httpReader, offset, size) {
 	}
 
 	async function closeWindow() {
-		const currentBodyReader = bodyReader;
+		let value, done;
+		do {
+			({ value, done } = await bodyReader.read());
+			if (!done && value.length) {
+				bodyReader.cancel().catch(() => { });
+				throw new Error(ERR_HTTP_RANGE);
+			}
+		} while (!done);
 		bodyReader = UNDEFINED_VALUE;
-		await currentBodyReader.cancel();
 	}
 }
 
@@ -4572,31 +4586,44 @@ class SplitDataReader extends Reader {
 
 	async readUint8Array(offset, length) {
 		const reader = this;
-		const { readers } = this;
-		let result;
-		let currentDiskNumber = 0;
-		let currentReaderOffset = offset;
-		while (readers[currentDiskNumber] && currentReaderOffset >= readers[currentDiskNumber].size) {
-			currentReaderOffset -= readers[currentDiskNumber].size;
-			currentDiskNumber++;
+		const { readers, diskOffsets, size } = reader;
+		const endOffset = Math.min(offset + length, size);
+		const chunks = [];
+		let dataLength = 0;
+		if (offset < size) {
+			let diskNumber = findDiskNumber(diskOffsets, offset);
+			do {
+				const diskOffset = diskOffsets[diskNumber];
+				const diskEndOffset = diskNumber + 1 < readers.length ? diskOffsets[diskNumber + 1] : size;
+				const diskReader = readers[diskNumber];
+				const chunkOffset = offset + dataLength;
+				const chunkLength = Math.min(endOffset, diskEndOffset) - chunkOffset;
+				const chunk = await readUint8Array(diskReader, chunkOffset - diskOffset, chunkLength);
+				if (chunk.length < chunkLength || diskReader.size != diskEndOffset - diskOffset) {
+					throw new Error(ERR_INCOMPLETE_DISK);
+				}
+				reader.lastDiskNumber = Math.max(diskNumber, reader.lastDiskNumber);
+				chunks.push(chunk);
+				dataLength += chunkLength;
+				diskNumber++;
+			} while (offset + dataLength < endOffset);
 		}
-		const currentReader = readers[currentDiskNumber];
-		if (currentReader) {
-			const currentReaderSize = currentReader.size;
-			if (currentReaderOffset + length <= currentReaderSize) {
-				result = await readUint8Array(currentReader, currentReaderOffset, length);
-			} else {
-				const chunkLength = currentReaderSize - currentReaderOffset;
-				const firstPart = await readUint8Array(currentReader, currentReaderOffset, chunkLength);
-				const secondPart = await reader.readUint8Array(offset + chunkLength, length - chunkLength);
-				result = concat(firstPart, secondPart);
-			}
-		} else {
-			result = EMPTY_UINT8_ARRAY;
-		}
-		reader.lastDiskNumber = Math.max(currentDiskNumber, reader.lastDiskNumber);
-		return result;
+		return chunks.length == 1 ? chunks[0] : concatChunks(chunks, dataLength);
 	}
+}
+
+function findDiskNumber(diskOffsets, offset) {
+	let first = 0;
+	let last = diskOffsets.length - 1;
+	while (first < last) {
+		const middle = Math.ceil((first + last) / 2);
+		if (diskOffsets[middle] <= offset) {
+			first = middle;
+		} else {
+			last = middle - 1;
+		}
+	}
+	return first;
 }
 
 class SplitDataWriter extends Stream {
@@ -5566,8 +5593,7 @@ async function* readEntries(zipReader, options, signal) {
 			const writer = new TransformStream();
 			const arrayBufferPromise = streamToBlob(writer.readable).then(blob => blob.arrayBuffer());
 			arrayBufferPromise.catch(() => { });
-			await fileEntry.getData(writer, entry, zipReader,
-				Object.assign({}, options, { preventClose: false }));
+			await fileEntry.getData(writer, entry, zipReader, getContentOptions(fileEntry, options));
 			return arrayBufferPromise;
 		};
 		offset = endOffset;
@@ -5671,7 +5697,7 @@ class ZipReaderStream {
 				const { done, value } = result;
 				if (done)
 					return controller.close();
-				const entryStream = createEntryStream(value, pendingEntries);
+				const entryStream = createEntryStream(value, zipReader, pendingEntries);
 				const chunk = {
 					...value,
 					readable: entryStream.readable
@@ -5698,10 +5724,26 @@ class ZipReaderStream {
 			}
 		});
 		this.writable = writable;
+		Object.defineProperty(this, "warnings", {
+			get: () => zipReader.warnings || [],
+			enumerable: true
+		});
 	}
 }
 
-function createEntryStream(entry, pendingEntries) {
+function getContentOptions(zipReader, options = {}) {
+	const contentOptions = Object.assign({}, options, {
+		preventClose: false,
+		checkPasswordOnly: false,
+		checkOverlappingEntryOnly: false
+	});
+	if (getOptionValue$1(zipReader, options, OPTION_CHECK_OVERLAPPING_ENTRY_ONLY)) {
+		contentOptions[OPTION_CHECK_OVERLAPPING_ENTRY] = true;
+	}
+	return contentOptions;
+}
+
+function createEntryStream(entry, zipReader, pendingEntries) {
 	const { readable, writable } = new TransformStream();
 	let dataReader;
 	let entryController;
@@ -5738,7 +5780,7 @@ function createEntryStream(entry, pendingEntries) {
 
 	async function getData() {
 		try {
-			await entry.getData(writable, { preventClose: false });
+			await entry.getData(writable, getContentOptions(zipReader));
 		} catch (error) {
 			try {
 				await writable.abort(error);
@@ -7533,7 +7575,12 @@ async function addFileEntry(zipWriter, name, reader, options) {
 	if (zipWriter.activeEntries < getConfiguration().maxWorkers) {
 		zipWriter.activeEntries++;
 	} else {
-		await new Promise(resolve => zipWriter.pendingEntries.push(resolve));
+		try {
+			await waitPendingEntry(zipWriter, checkSignalOption(getOptionValue(zipWriter, options, OPTION_SIGNAL)));
+		} catch (error) {
+			zipWriter.filenames.delete(name);
+			throw error;
+		}
 	}
 	try {
 		return await addFile(zipWriter, name, reader, options);
@@ -7548,6 +7595,20 @@ async function addFileEntry(zipWriter, name, reader, options) {
 			zipWriter.activeEntries--;
 		}
 	}
+}
+
+function waitPendingEntry({ pendingEntries }, signal) {
+	return new Promise((resolve, reject) => {
+		const startEntry = () => {
+			stopListening();
+			resolve();
+		};
+		pendingEntries.push(startEntry);
+		const stopListening = listenAbort(signal, reason => {
+			pendingEntries.splice(pendingEntries.indexOf(startEntry), 1);
+			reject(reason);
+		});
+	});
 }
 
 async function abortWritable$1(zipWriter, error) {
@@ -8281,7 +8342,7 @@ async function getFileEntry(zipWriter, name, reader, entryInfo, options) {
 			directWrite = true;
 			zipWriter.directWrites++;
 			fileWriter = writer;
-			await lockPreviousFileEntry;
+			await rejectOnAbort(Promise.resolve(lockPreviousFileEntry), signal);
 			await requestLockWriter();
 		}
 		await initStream(fileWriter);
@@ -8311,7 +8372,7 @@ async function getFileEntry(zipWriter, name, reader, entryInfo, options) {
 		fileEntries.set(name, fileEntry);
 		fileEntry.filename = name;
 		if (bufferedWrite) {
-			await Promise.all([fileWriter.writable.getWriter().close(), lockPreviousFileEntry]);
+			await Promise.all([fileWriter.writable.getWriter().close(), rejectOnAbort(Promise.resolve(lockPreviousFileEntry), signal)]);
 			await requestLockWriter();
 			if (zipWriter.addSplitZipSignature) {
 				await writeSplitZipSignature(zipWriter, writer);
@@ -8379,11 +8440,18 @@ async function getFileEntry(zipWriter, name, reader, entryInfo, options) {
 	async function requestLockWriter() {
 		zipWriter.writerLocked = true;
 		const { lockWriter } = zipWriter;
-		zipWriter.lockWriter = new Promise(resolve => releaseLockWriter = () => {
+		let releaseLock;
+		zipWriter.lockWriter = new Promise(resolve => releaseLock = resolve);
+		try {
+			await rejectOnAbort(Promise.resolve(lockWriter), signal);
+		} catch (error) {
+			releaseLock(lockWriter);
+			throw error;
+		}
+		releaseLockWriter = () => {
 			zipWriter.writerLocked = false;
-			resolve();
-		});
-		await lockWriter;
+			releaseLock();
+		};
 	}
 
 	async function skipDiskIfNeeded() {
@@ -11369,6 +11437,9 @@ class ZipDirectoryEntry extends ZipEntry {
 				}
 				const path = entry.filename.split("/").filter(pathPart => pathPart != "" && pathPart != ".");
 				const name = path.pop();
+				if (!name && !entry.directory) {
+					throwUnsafeFilename(entry.filename);
+				}
 				let skippedEntry = false;
 				for (const pathPart of path) {
 					const previousParent = parent;
@@ -12714,4 +12785,4 @@ function getPathParent(parent, path, movedEntry) {
 	return parent;
 }
 
-export { BlobReader, BlobWriter, Data64URIReader, Data64URIWriter, ERR_ABORTED, ERR_AMBIGUOUS_ARCHIVE, ERR_ANCESTOR_ENTRY, ERR_BAD_FORMAT, ERR_CENTRAL_DIRECTORY_NOT_FOUND, ERR_CODEC_OUT_OF_MEMORY, ERR_DUPLICATED_NAME, ERR_DUPLICATE_IMPORTED_ENTRY, ERR_ENCRYPTED, ERR_ENCRYPTED_CENTRAL_DIRECTORY, ERR_ENTRY_DATA_OUT_OF_BOUNDS, ERR_ENTRY_EXISTS, ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND, ERR_EOCDR_NOT_FOUND, ERR_EXTRAFIELD_ZIP64_NOT_FOUND, ERR_HTTP_RANGE, ERR_HTTP_RESOURCE_CHANGED, ERR_HTTP_STATUS, ERR_INVALID_AUTHENTICATION_CODE, ERR_INVALID_BASE_URI, ERR_INVALID_CODEC_DEFINITION, ERR_INVALID_CODEC_MODULE, ERR_INVALID_COMMENT, ERR_INVALID_COMMENT_TYPE, ERR_INVALID_COMPRESSED_DATA, ERR_INVALID_CRC32, ERR_INVALID_DATE, ERR_INVALID_DIRECTORY_ATTRIBUTES, ERR_INVALID_DUPLICATES, ERR_INVALID_ENCRYPTION_STRENGTH, ERR_INVALID_ENTRY, ERR_INVALID_ENTRY_COMMENT, ERR_INVALID_ENTRY_COMMENT_TYPE, ERR_INVALID_ENTRY_NAME, ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES, ERR_INVALID_EXTRAFIELD, ERR_INVALID_EXTRAFIELD_DATA, ERR_INVALID_EXTRAFIELD_DATA_TYPE, ERR_INVALID_EXTRAFIELD_TYPE, ERR_INVALID_FILENAME_VALIDATION, ERR_INVALID_FS_ENTRY, ERR_INVALID_FUNCTION_OPTION, ERR_INVALID_GID, ERR_INVALID_INTERNAL_FILE_ATTRIBUTES, ERR_INVALID_LEVEL, ERR_INVALID_MAX_APPENDED_DATA_SIZE, ERR_INVALID_MAX_WORKERS, ERR_INVALID_MSDOS_ATTRIBUTES, ERR_INVALID_MSDOS_DATA, ERR_INVALID_PASSWORD, ERR_INVALID_PASSWORDS, ERR_INVALID_PASSWORD_TYPE, ERR_INVALID_PASS_THROUGH, ERR_INVALID_PASS_THROUGH_VALUE, ERR_INVALID_READER, ERR_INVALID_READER_OPTIONS, ERR_INVALID_REQUEST_PASSWORD, ERR_INVALID_SIGNAL, ERR_INVALID_SIGNATURE_DATA, ERR_INVALID_STRICTNESS, ERR_INVALID_UID, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_UNCOMPRESSED_SIZE_OPTION, ERR_INVALID_UNIX_EXTRA_FIELD_TYPE, ERR_INVALID_UNIX_ID_SIZE, ERR_INVALID_UNIX_MODE, ERR_INVALID_URI, ERR_INVALID_VERSION, ERR_ITERATOR_COMPLETED_TOO_SOON, ERR_LOCAL_FILE_HEADER_NOT_FOUND, ERR_OVERLAPPING_ENTRY, ERR_PARENT_NOT_DIRECTORY, ERR_READABLE_CONSUMED, ERR_RESERVED_COMPRESSION_METHOD, ERR_ROOT_DIRECTORY_NOT_MOVABLE, ERR_SPLIT_ZIP_FILE, ERR_TARGET_NOT_DIRECTORY, ERR_UNDEFINED_COMPRESSION_METHOD, ERR_UNDEFINED_CRC32, ERR_UNDEFINED_READER, ERR_UNDEFINED_UNCOMPRESSED_SIZE, ERR_UNDETERMINED_SIZE, ERR_UNSAFE_FILENAME, ERR_UNSUPPORTED_COMPRESSION, ERR_UNSUPPORTED_CONTEXT, ERR_UNSUPPORTED_CRYPTO_API, ERR_UNSUPPORTED_ENCRYPTION, ERR_UNSUPPORTED_ENCRYPTION_PASS_THROUGH, ERR_UNSUPPORTED_ENCRYPTION_USDZ, ERR_UNSUPPORTED_FORMAT, ERR_UNSUPPORTED_PASS_THROUGH_VALUE, ERR_UNSUPPORTED_SPLIT_USDZ, ERR_UNSUPPORTED_UINT64, ERR_WORKER_STARTUP_TIMEOUT, ERR_WRITER_NOT_INITIALIZED, ERR_WRITER_SIZE_NOT_WRITABLE, ERR_ZIP_CRYPTO_LAST_MOD_DATE, ERR_ZIP_NOT_EMPTY, HttpRangeReader, HttpReader, Reader, SplitDataReader, SplitDataWriter, TextReader, TextWriter, Uint8ArrayReader, Uint8ArrayWriter, VERSION, WARNING_APPENDED_DATA, WARNING_CLAMPED_LAST_MODIFICATION_DATE, WARNING_COMPRESSED_PATCHED_DATA, WARNING_COMPRESSION_UNAVAILABLE, WARNING_DIRECTORY_WITH_DATA, WARNING_DUPLICATE_FILENAME, WARNING_MALFORMED_EXTRA_FIELD, WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET, WARNING_MISMATCHED_DISK_NUMBERS, WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG, WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD, WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES, WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME, WARNING_MISMATCHED_UNICODE_PATH, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY, WARNING_MISSING_ENCRYPTION_HEADER, WARNING_MISSING_ZIP64_EXTRA_FIELD, WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY, WARNING_PREPENDED_CENTRAL_DIRECTORY, WARNING_PREPENDED_DATA, WARNING_TRAILING_CENTRAL_DIRECTORY_DATA, WARNING_TRUNCATED_COMMENT, WARNING_UNKNOWN_VERSION, WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA, WARNING_UNSORTED_CENTRAL_DIRECTORY, WARNING_WRAPPED_ENTRIES_COUNT, Writer, ZipDirectoryEntry, ZipEntry, ZipFS, ZipFileEntry, ZipReader, ZipReaderStream, ZipWriter, ZipWriterStream, configure, createBlobTempStream, createOPFSTempStream, createSyncAccessHandleTempStream, fs, getMimeType, getRegisteredCodecs, getSupportedCompressionMethods, isZipFile, registerCodec, resetConfiguration, terminateWorkersAndModule as terminateWorkers, unregisterCodec };
+export { BlobReader, BlobWriter, Data64URIReader, Data64URIWriter, ERR_ABORTED, ERR_AMBIGUOUS_ARCHIVE, ERR_ANCESTOR_ENTRY, ERR_BAD_FORMAT, ERR_CENTRAL_DIRECTORY_NOT_FOUND, ERR_CODEC_OUT_OF_MEMORY, ERR_DUPLICATED_NAME, ERR_DUPLICATE_IMPORTED_ENTRY, ERR_ENCRYPTED, ERR_ENCRYPTED_CENTRAL_DIRECTORY, ERR_ENTRY_DATA_OUT_OF_BOUNDS, ERR_ENTRY_EXISTS, ERR_EOCDR_LOCATOR_ZIP64_NOT_FOUND, ERR_EOCDR_NOT_FOUND, ERR_EXTRAFIELD_ZIP64_NOT_FOUND, ERR_HTTP_RANGE, ERR_HTTP_RESOURCE_CHANGED, ERR_HTTP_STATUS, ERR_INCOMPLETE_DISK, ERR_INVALID_AUTHENTICATION_CODE, ERR_INVALID_BASE_URI, ERR_INVALID_CODEC_DEFINITION, ERR_INVALID_CODEC_MODULE, ERR_INVALID_COMMENT, ERR_INVALID_COMMENT_TYPE, ERR_INVALID_COMPRESSED_DATA, ERR_INVALID_CRC32, ERR_INVALID_DATE, ERR_INVALID_DIRECTORY_ATTRIBUTES, ERR_INVALID_DUPLICATES, ERR_INVALID_ENCRYPTION_STRENGTH, ERR_INVALID_ENTRY, ERR_INVALID_ENTRY_COMMENT, ERR_INVALID_ENTRY_COMMENT_TYPE, ERR_INVALID_ENTRY_NAME, ERR_INVALID_EXTERNAL_FILE_ATTRIBUTES, ERR_INVALID_EXTRAFIELD, ERR_INVALID_EXTRAFIELD_DATA, ERR_INVALID_EXTRAFIELD_DATA_TYPE, ERR_INVALID_EXTRAFIELD_TYPE, ERR_INVALID_FILENAME_VALIDATION, ERR_INVALID_FS_ENTRY, ERR_INVALID_FUNCTION_OPTION, ERR_INVALID_GID, ERR_INVALID_INTERNAL_FILE_ATTRIBUTES, ERR_INVALID_LEVEL, ERR_INVALID_MAX_APPENDED_DATA_SIZE, ERR_INVALID_MAX_WORKERS, ERR_INVALID_MSDOS_ATTRIBUTES, ERR_INVALID_MSDOS_DATA, ERR_INVALID_PASSWORD, ERR_INVALID_PASSWORDS, ERR_INVALID_PASSWORD_TYPE, ERR_INVALID_PASS_THROUGH, ERR_INVALID_PASS_THROUGH_VALUE, ERR_INVALID_READER, ERR_INVALID_READER_OPTIONS, ERR_INVALID_REQUEST_PASSWORD, ERR_INVALID_SIGNAL, ERR_INVALID_SIGNATURE_DATA, ERR_INVALID_STRICTNESS, ERR_INVALID_UID, ERR_INVALID_UNCOMPRESSED_SIZE, ERR_INVALID_UNCOMPRESSED_SIZE_OPTION, ERR_INVALID_UNIX_EXTRA_FIELD_TYPE, ERR_INVALID_UNIX_ID_SIZE, ERR_INVALID_UNIX_MODE, ERR_INVALID_URI, ERR_INVALID_VERSION, ERR_ITERATOR_COMPLETED_TOO_SOON, ERR_LOCAL_FILE_HEADER_NOT_FOUND, ERR_OVERLAPPING_ENTRY, ERR_PARENT_NOT_DIRECTORY, ERR_READABLE_CONSUMED, ERR_RESERVED_COMPRESSION_METHOD, ERR_ROOT_DIRECTORY_NOT_MOVABLE, ERR_SPLIT_ZIP_FILE, ERR_TARGET_NOT_DIRECTORY, ERR_UNDEFINED_COMPRESSION_METHOD, ERR_UNDEFINED_CRC32, ERR_UNDEFINED_READER, ERR_UNDEFINED_UNCOMPRESSED_SIZE, ERR_UNDETERMINED_SIZE, ERR_UNSAFE_FILENAME, ERR_UNSUPPORTED_COMPRESSION, ERR_UNSUPPORTED_CONTEXT, ERR_UNSUPPORTED_CRYPTO_API, ERR_UNSUPPORTED_ENCRYPTION, ERR_UNSUPPORTED_ENCRYPTION_PASS_THROUGH, ERR_UNSUPPORTED_ENCRYPTION_USDZ, ERR_UNSUPPORTED_FORMAT, ERR_UNSUPPORTED_PASS_THROUGH_VALUE, ERR_UNSUPPORTED_SPLIT_USDZ, ERR_UNSUPPORTED_UINT64, ERR_WORKER_STARTUP_TIMEOUT, ERR_WRITER_NOT_INITIALIZED, ERR_WRITER_SIZE_NOT_WRITABLE, ERR_ZIP_CRYPTO_LAST_MOD_DATE, ERR_ZIP_NOT_EMPTY, HttpRangeReader, HttpReader, Reader, SplitDataReader, SplitDataWriter, TextReader, TextWriter, Uint8ArrayReader, Uint8ArrayWriter, VERSION, WARNING_APPENDED_DATA, WARNING_CLAMPED_LAST_MODIFICATION_DATE, WARNING_COMPRESSED_PATCHED_DATA, WARNING_COMPRESSION_UNAVAILABLE, WARNING_DIRECTORY_WITH_DATA, WARNING_DUPLICATE_FILENAME, WARNING_MALFORMED_EXTRA_FIELD, WARNING_MISMATCHED_CENTRAL_DIRECTORY_OFFSET, WARNING_MISMATCHED_DISK_NUMBERS, WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG, WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD, WARNING_MISMATCHED_LOCAL_FILE_HEADER_CRC32_OR_SIZES, WARNING_MISMATCHED_LOCAL_FILE_HEADER_FILENAME, WARNING_MISMATCHED_UNICODE_PATH, WARNING_MISMATCHED_ZIP64_END_OF_CENTRAL_DIRECTORY, WARNING_MISSING_ENCRYPTION_HEADER, WARNING_MISSING_ZIP64_EXTRA_FIELD, WARNING_MULTIPLE_END_OF_CENTRAL_DIRECTORY, WARNING_PREPENDED_CENTRAL_DIRECTORY, WARNING_PREPENDED_DATA, WARNING_TRAILING_CENTRAL_DIRECTORY_DATA, WARNING_TRUNCATED_COMMENT, WARNING_UNKNOWN_VERSION, WARNING_UNKNOWN_ZIP64_EXTENSIBLE_DATA, WARNING_UNSORTED_CENTRAL_DIRECTORY, WARNING_WRAPPED_ENTRIES_COUNT, Writer, ZipDirectoryEntry, ZipEntry, ZipFS, ZipFileEntry, ZipReader, ZipReaderStream, ZipWriter, ZipWriterStream, configure, createBlobTempStream, createOPFSTempStream, createSyncAccessHandleTempStream, fs, getMimeType, getRegisteredCodecs, getSupportedCompressionMethods, isZipFile, registerCodec, resetConfiguration, terminateWorkersAndModule as terminateWorkers, unregisterCodec };

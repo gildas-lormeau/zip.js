@@ -36,6 +36,7 @@ async function test() {
 		await checkUnknownZip64ExtensibleData();
 		await checkMismatchedZip64EndOfCentralDirectory();
 		await checkReaderStreamChunk();
+		await checkReaderStreamWarnings();
 	} finally {
 		await zip.terminateWorkers();
 	}
@@ -460,6 +461,26 @@ async function checkReaderStreamChunk() {
 	assertWarning(chunk.warnings, zip.WARNING_MISMATCHED_LOCAL_FILE_HEADER_COMPRESSION_METHOD);
 	assert(chunk.getData === undefined, "a chunk must not expose getData()");
 	reader.releaseLock();
+}
+
+// The warnings on the zip file are the ones of the underlying ZipReader, complete once the stream has ended.
+async function checkReaderStreamWarnings() {
+	const validData = await buildArchive();
+	const otherData = concat(validData, new Uint8Array(4));
+	for (const [data, expectedReasons] of [[validData, ""], [otherData, zip.WARNING_APPENDED_DATA]]) {
+		const zipReaderStream = new zip.ZipReaderStream();
+		assert(Array.isArray(zipReaderStream.warnings) && !zipReaderStream.warnings.length, "the warnings must be empty at first");
+		const source = new ReadableStream({
+			start(controller) {
+				controller.enqueue(data);
+				controller.close();
+			}
+		});
+		const reader = source.pipeThrough(zipReaderStream).getReader();
+		while (!(await reader.read()).done);
+		const reasons = zipReaderStream.warnings.map(({ reason }) => reason).join();
+		assert(reasons == expectedReasons, "unexpected warnings of the stream: " + reasons);
+	}
 }
 
 async function buildArchive(options = {}, writerOptions = {}, comment) {

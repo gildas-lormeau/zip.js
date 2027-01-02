@@ -14,6 +14,9 @@ The input is entirely read into a `Blob` before the first entry is emitted, beca
 central directory at the end. This class is a convenience wrapper around [ZipReader](ZipReader.md) for stream
 sources, it does not extract entries while the data is still arriving.
 
+As with [ZipReader#getEntriesGenerator](ZipReader.md#getentriesgenerator), some checks are made after the last entry has been returned: a zip
+file is accepted only once the stream has ended without an error.
+
 ## Example
 
 This example will take a zip file, decompress it and then save its files and directories to disk.
@@ -78,6 +81,31 @@ whose data is never read costs nothing and skipping entries is free. Cancelling 
 leaving a `for await` loop, releases the entry being read, cancels the source and closes the underlying
 [ZipReader](ZipReader.md). The `readable` property of the entry being read then fails with the reason of the
 cancellation, or with an `AbortError` when there is none: read the entry to its end before leaving the loop.
+
+***
+
+### warnings
+
+> `readonly` **warnings**: [`ArchiveWarning`](../interfaces/ArchiveWarning.md)[]
+
+The non-fatal diagnostics on the zip file, i.e. the value of [ZipReader#warnings](ZipReader.md#warnings) for the underlying
+[ZipReader](ZipReader.md).
+
+#### Remarks
+
+The array is empty until the first entry is read and is complete once [ZipReaderStream#readable](#readable)
+has ended, or has failed. The warnings on the data of an entry are deposited on the entry itself, see
+[EntryMetaData#warnings](../interfaces/EntryMetaData.md#warnings).
+
+#### Example
+
+```
+const zipReaderStream = new ZipReaderStream();
+for await (const entry of response.body.pipeThrough(zipReaderStream)) {
+  // read the entry
+}
+console.log(zipReaderStream.warnings);
+```
 
 ***
 

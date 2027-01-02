@@ -267,3 +267,9 @@ The options.
 `AsyncGenerator`\<[`Entry`](../type-aliases/Entry.md), `boolean`\>
 
 An asynchronous generator of [Entry](../type-aliases/Entry.md) instances.
+
+#### Remarks
+
+Some checks need the whole central directory and are made after the last entry has been returned, e.g.
+the detection of duplicate filenames or of prepended data when [GetEntriesOptions#strictness](../interfaces/ZipReaderGetEntriesOptions.md#strictness) is
+`"strict"`. The zip file is accepted only once the iteration has ended without an error.
