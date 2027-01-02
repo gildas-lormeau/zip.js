@@ -12411,9 +12411,7 @@ async function addFileSystemHandle(zipEntry, handle, options) {
 		throwIfAborted(signal);
 		return addedEntries;
 	} catch (error) {
-		if (addedEntries.length) {
-			zipEntry.fs.remove(addedEntries[0]);
-		}
+		addedEntries.reverse().forEach(addedEntry => zipEntry.fs.remove(addedEntry));
 		throw error;
 	}
 
@@ -12445,8 +12443,11 @@ async function addFileSystemHandle(zipEntry, handle, options) {
 						})
 					);
 				} else if (handle.kind == "directory") {
-					const directoryEntry = parentEntry.addDirectory(handle.name, options);
-					addedEntries.push(directoryEntry);
+					let directoryEntry = parentEntry;
+					if (handle.name !== "") {
+						directoryEntry = parentEntry.addDirectory(handle.name, options);
+						addedEntries.push(directoryEntry);
+					}
 					for await (const childHandle of handle.values()) {
 						await addFile(directoryEntry, childHandle, entryName);
 						throwIfAborted(signal);
@@ -12729,8 +12730,8 @@ function createChild(parent, name, params, directory) {
 }
 
 function checkEntryName(parent, name) {
-	const firstPathPart = parent && parent == parent.fs.root ? name.split("/").find(pathPart => pathPart != "" && pathPart != ".") : UNDEFINED_VALUE;
-	if (PARENT_DIRECTORY_REGEXP.test(name) || (firstPathPart && isAbsolutePathPart(firstPathPart))) {
+	const firstPathPart = name.split("/").find(pathPart => pathPart != "" && pathPart != ".");
+	if (!firstPathPart || PARENT_DIRECTORY_REGEXP.test(name) || (parent && parent == parent.fs.root && isAbsolutePathPart(firstPathPart))) {
 		throwUnsafeFilename(name);
 	}
 }

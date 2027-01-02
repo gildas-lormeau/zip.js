@@ -390,7 +390,8 @@ The function called for each file and directory found to decide whether it is ad
 
 It receives the handle and its path, i.e. the name of the handle passed to the method followed by the
 names of the directories walked down to it, and the file or directory is added when it returns (or
-resolves to) `true`. The handle passed to the method is visited first, with its name as the path.
+resolves to) `true`. The handle passed to the method is visited first, with its name as the path. When
+that name is empty, the paths start with the names of the files and directories it holds.
 
 #### Parameters
 
