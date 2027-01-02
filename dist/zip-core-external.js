@@ -226,6 +226,10 @@ const ERR_ABORTED = "The operation was aborted";
 const ABORT_ERROR_NAME = "AbortError";
 const ABORT_EVENT_TYPE$1 = "abort";
 
+function getDefinedOptions(options) {
+	return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== UNDEFINED_VALUE));
+}
+
 function checkFunctionOption(value) {
 	if (value && typeof value != FUNCTION_TYPE) {
 		throw new Error(ERR_INVALID_FUNCTION_OPTION);
@@ -7532,6 +7536,10 @@ async function addFileEntry(zipWriter, name, reader, options) {
 	options = Object.assign({}, options);
 	const entry = options[OPTION_ENTRY];
 	if (entry !== UNDEFINED_VALUE) {
+		options = getDefinedOptions(options);
+		if (options[PROPERTY_NAME_LAST_MODIFICATION_DATE] === null) {
+			delete options[PROPERTY_NAME_LAST_MODIFICATION_DATE];
+		}
 		const passThrough = checkPassThroughOption(getOptionValue(zipWriter, options, OPTION_PASS_THROUGH));
 		const { entryOptions, passThroughOptions } = getSourceEntryOptions(entry, passThrough,
 			getOptionValue(zipWriter, options, PROPERTY_NAME_LAST_MODIFICATION_DATE));

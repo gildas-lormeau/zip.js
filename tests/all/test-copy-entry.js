@@ -14,6 +14,7 @@ const NEW_PASSWORD = "new-password";
 const USER_EXTRA_FIELD_TYPE = 0xcafe;
 const USER_EXTRA_FIELD_DATA = new Uint8Array([1, 2, 3, 4]);
 const SOURCE_DATE = new Date("2001-02-03T04:05:06Z");
+const ENTRY_FILENAME = "dated.txt";
 const LZMA_FILENAMES = ["lorem-lzma.zip", "lorem-lzma-eos.zip", "lorem-lzma-aes.zip"];
 const BITFLAG_LEVEL = 0b110;
 const NO_DESCRIPTOR_URL = new URL("./../data/lorem-7z-zipcrypto.zip", import.meta.url).href;
@@ -26,6 +27,7 @@ async function test() {
 		await copiesDirectoriesThroughTheSamePath();
 		await renamesWhileCopying();
 		await lettingTheCallerOverrideWhatTheEntryDeclares();
+		await ignoresUnsetOptions();
 		await forwardsOnlyTheCompressionStageWhenReencrypting();
 		await keepsTheMetadataWithoutPassThrough();
 		await rejectsAZipCryptoDateChange();
@@ -106,8 +108,7 @@ async function lettingTheCallerOverrideWhatTheEntryDeclares() {
 	const copy = await copyArchive(source, () => ({
 		passThrough: true,
 		comment: "replaced",
-		internalFileAttributes: 0,
-		lastAccessDate: undefined
+		internalFileAttributes: 0
 	}));
 	for (const entry of await readEntries(copy)) {
 		if (entry.comment != "replaced") {
@@ -115,6 +116,36 @@ async function lettingTheCallerOverrideWhatTheEntryDeclares() {
 		}
 		if (entry.internalFileAttributes !== 0) {
 			throw new Error("expected the internal attributes to be overridden, got " + entry.internalFileAttributes);
+		}
+	}
+}
+
+// An option set to undefined, or a modification date set to null, is the same as no option: the copy stays
+// identical. The other dates have no default, so null is the way to leave them out of a copy.
+async function ignoresUnsetOptions() {
+	const source = await buildSourceArchive();
+	for (const lastModDate of [undefined, null]) {
+		const copy = await copyArchive(source, () => ({
+			passThrough: true,
+			lastModDate,
+			rawLastModDate: undefined,
+			comment: undefined,
+			externalFileAttributes: undefined,
+			uid: undefined,
+			extraField: undefined
+		}));
+		assertSameBytes(copy, source, "expected the unset options to be ignored");
+	}
+	const zipWriter = new zip.ZipWriter(new zip.Uint8ArrayWriter());
+	await zipWriter.add(ENTRY_FILENAME, new zip.TextReader(TEXT_CONTENT), { lastAccessDate: SOURCE_DATE, creationDate: SOURCE_DATE });
+	const dated = await zipWriter.close();
+	for (const [value, expected] of [[undefined, SOURCE_DATE.getTime()], [null, undefined]]) {
+		const copy = await copyArchive(dated, () => ({ passThrough: true, lastAccessDate: value, creationDate: value }));
+		const [{ lastAccessDate, creationDate }] = await readEntries(copy);
+		for (const date of [lastAccessDate, creationDate]) {
+			if ((date && date.getTime()) !== expected) {
+				throw new Error("unexpected date copied with the option set to " + value + ": " + date);
+			}
 		}
 	}
 }
