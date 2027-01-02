@@ -12171,8 +12171,8 @@
 	}
 
 	function checkEntryName(parent, name) {
-		const firstPathPart = parent && parent == parent.fs.root ? name.split("/").find(pathPart => pathPart != "" && pathPart != ".") : UNDEFINED_VALUE;
-		if (PARENT_DIRECTORY_REGEXP.test(name) || (firstPathPart && isAbsolutePathPart(firstPathPart))) {
+		const firstPathPart = name.split("/").find(pathPart => pathPart != "" && pathPart != ".");
+		if (!firstPathPart || PARENT_DIRECTORY_REGEXP.test(name) || (parent && parent == parent.fs.root && isAbsolutePathPart(firstPathPart))) {
 			throwUnsafeFilename(name);
 		}
 	}
