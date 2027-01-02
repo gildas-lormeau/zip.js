@@ -14,7 +14,7 @@
 <div class="tsd-comment tsd-typography"><p>Represents the options passed to <a href="FileEntry.html#getdata" class="tsd-kind-method">FileEntry#getData</a> and <code>{@link ZipFileEntry}.get*</code>.</p>
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">EntryGetDataOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#checkambiguity">checkAmbiguity</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#checkauthenticationcode">checkAuthenticationCode</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#checkcrc32">checkCrc32</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#checklocaldirectory">checkLocalDirectory</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#checklocalfilename">checkLocalFilename</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#checkoverlappingentry">checkOverlappingEntry</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#checkoverlappingentryonly">checkOverlappingEntryOnly</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#checkpasswordonly">checkPasswordOnly</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#checksignature">checkSignature</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#passthrough">passThrough</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;compressed&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#password">password</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#preventclose">preventClose</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#rawpassword">rawPassword</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Uint8Array</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">ArrayBufferLike</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#signal">signal</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">AbortSignal</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#strictness">strictness</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">&quot;balanced&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;strict&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;tolerant&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#usecompressionstream">useCompressionStream</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#usewebworkers">useWebWorkers</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#onend-1">onend</a><span class="tsd-signature-symbol">?</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">computedSize</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#onprogress-1">onprogress</a><span class="tsd-signature-symbol">?</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">progress</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">total</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-call-signature" href="#onstart-1">onstart</a><span class="tsd-signature-symbol">?</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">total</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
-<section class="tsd-panel tsd-hierarchy" data-refl="830">
+<section class="tsd-panel tsd-hierarchy" data-refl="831">
 <h4>Hierarchy (<a href="../hierarchy.html#EntryGetDataOptions">View Summary</a>)</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><a href="EntryDataOnprogressOptions.html" class="tsd-signature-type tsd-kind-interface">EntryDataOnprogressOptions</a></li>
@@ -27,7 +27,7 @@
 <li class="tsd-hierarchy-item"><a href="ZipFileEntryGetDataOptions.html" class="tsd-signature-type tsd-kind-interface">ZipFileEntryGetDataOptions</a></li>
 <li class="tsd-hierarchy-item"><a href="ZipDirectoryEntryExportFileSystemHandleOptions.html" class="tsd-signature-type tsd-kind-interface">ZipDirectoryEntryExportFileSystemHandleOptions</a></li></ul></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L3005">index.d.ts:3005</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L3044">index.d.ts:3044</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -88,7 +88,7 @@ to <code>&quot;balanced&quot;</code> and leaves an inherited <code>&quot;toleran
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checkambiguity">checkAmbiguity</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L1965">index.d.ts:1965</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L1994">index.d.ts:1994</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checkauthenticationcode"><code class="tsd-tag">Optional</code><span>check<wbr/>Authentication<wbr/>Code</span><a href="#checkauthenticationcode" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">checkAuthenticationCode</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -103,7 +103,7 @@ data tampered or corrupted after the encryption.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checkauthenticationcode">checkAuthenticationCode</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2023">index.d.ts:2023</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2055">index.d.ts:2055</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checkcrc32"><code class="tsd-tag">Optional</code><span>check<wbr/>Crc32</span><a href="#checkcrc32" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">checkCrc32</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -119,7 +119,7 @@ AES in AE-1 format. It is skipped for entries in AE-2 format because they store 
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checkcrc32">checkCrc32</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2016">index.d.ts:2016</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2048">index.d.ts:2048</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checklocaldirectory"><code class="tsd-tag">Optional</code><span>check<wbr/>Local<wbr/>Directory</span><a href="#checklocaldirectory" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">checkLocalDirectory</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -144,7 +144,7 @@ it is <code>&quot;tolerant&quot;</code>.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checklocaldirectory">checkLocalDirectory</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L1985">index.d.ts:1985</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2014">index.d.ts:2014</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checklocalfilename"><code class="tsd-tag">Optional</code><span>check<wbr/>Local<wbr/>Filename</span><a href="#checklocalfilename" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">checkLocalFilename</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -166,7 +166,7 @@ when <a href="ZipReaderOptions.html#strictness" class="tsd-kind-property">ZipRea
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checklocalfilename">checkLocalFilename</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2002">index.d.ts:2002</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2031">index.d.ts:2031</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checkoverlappingentry"><code class="tsd-tag">Optional</code><span>check<wbr/>Overlapping<wbr/>Entry</span><a href="#checkoverlappingentry" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">checkOverlappingEntry</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -189,7 +189,7 @@ zip file storing identical files only once.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checkoverlappingentry">checkOverlappingEntry</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2048">index.d.ts:2048</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2080">index.d.ts:2080</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checkoverlappingentryonly"><code class="tsd-tag">Optional</code><span>check<wbr/>Overlapping<wbr/>Entry<wbr/>Only</span><a href="#checkoverlappingentryonly" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">checkOverlappingEntryOnly</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -197,6 +197,8 @@ zip file storing identical files only once.</p>
 overlaps with another entry on which <a href="FileEntry.html#getdata" class="tsd-kind-method">FileEntry#getData</a> has already been called (with the option
 <code>checkOverlappingEntry</code> or  <code>checkOverlappingEntryOnly</code> set to <code>true</code>) without trying to read the content of the
 entry.</p>
+<p><a href="FileEntry.html#arraybuffer" class="tsd-kind-method">FileEntry#arrayBuffer</a> and the entries of <a href="../classes/ZipReaderStream.html" class="tsd-kind-class">ZipReaderStream</a> always return the content, the option is
+the same as <a href="ZipReaderOptions.html#checkoverlappingentry" class="tsd-kind-property">ZipReaderOptions#checkOverlappingEntry</a> for them.</p>
 </div>
 <div class="tsd-comment tsd-typography">
 <div class="tsd-tag-defaultValue">
@@ -206,11 +208,13 @@ entry.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checkoverlappingentryonly">checkOverlappingEntryOnly</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2057">index.d.ts:2057</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2092">index.d.ts:2092</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checkpasswordonly"><code class="tsd-tag">Optional</code><span>check<wbr/>Password<wbr/>Only</span><a href="#checkpasswordonly" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">checkPasswordOnly</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p><code>true</code> to check only if the password is valid.</p>
+<p>The option is ignored by <a href="FileEntry.html#arraybuffer" class="tsd-kind-method">FileEntry#arrayBuffer</a> and by the entries of <a href="../classes/ZipReaderStream.html" class="tsd-kind-class">ZipReaderStream</a>, which always
+return the content.</p>
 </div>
 <div class="tsd-comment tsd-typography">
 <div class="tsd-tag-defaultValue">
@@ -220,7 +224,7 @@ entry.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checkpasswordonly">checkPasswordOnly</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2008">index.d.ts:2008</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2040">index.d.ts:2040</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="checksignature"><code class="tsd-tag">Optional</code><span class="deprecated">check<wbr/>Signature</span><a href="#checksignature" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">checkSignature</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -237,7 +241,7 @@ entry.</p>
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#checksignature">checkSignature</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2031">index.d.ts:2031</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2063">index.d.ts:2063</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="passthrough"><code class="tsd-tag">Optional</code><span>pass<wbr/>Through</span><a href="#passthrough" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">passThrough</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;compressed&quot;</span></div>
@@ -267,7 +271,7 @@ error. The filesystem API copies entries verbatim and only accepts a boolean, se
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#passthrough">passThrough</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2093">index.d.ts:2093</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2128">index.d.ts:2128</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="password"><code class="tsd-tag">Optional</code><span>password</span><a href="#password" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">password</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
@@ -278,7 +282,7 @@ tools.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#password">password</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2065">index.d.ts:2065</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2100">index.d.ts:2100</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="preventclose"><code class="tsd-tag">Optional</code><span>prevent<wbr/>Close</span><a href="#preventclose" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">preventClose</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -297,7 +301,7 @@ created internally and must be closed for <a href="../classes/Writer.html#getdat
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#preventclose">preventClose</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2120">index.d.ts:2120</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2159">index.d.ts:2159</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="rawpassword"><code class="tsd-tag">Optional</code><span>raw<wbr/>Password</span><a href="#rawpassword" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">rawPassword</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Uint8Array</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">ArrayBufferLike</span><span class="tsd-signature-symbol">&gt;</span></div>
@@ -305,7 +309,7 @@ created internally and must be closed for <a href="../classes/Writer.html#getdat
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#rawpassword">rawPassword</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2097">index.d.ts:2097</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2132">index.d.ts:2132</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="signal"><code class="tsd-tag">Optional</code><span>signal</span><a href="#signal" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">signal</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">AbortSignal</span></div>
@@ -317,10 +321,13 @@ reason of the <code>AbortError</code>, or with <code>signal.reason</code> when i
 entry is being read rejects the operation as well, whether its compressed data is still being
 consumed or its content still being written; on those engines, the content is written to the end
 before the operation is rejected.</p>
+<p>An operation waiting for a <a href="../classes/Reader.html" class="tsd-kind-class">Reader</a> or for a free web worker is rejected without waiting any longer. A
+pending call to <a href="../classes/Reader.html#readuint8array" class="tsd-kind-method">Reader#readUint8Array</a> is not cancelled, e.g. the HTTP request it has sent: use
+<a href="HttpRangeOptions.html#fetch" class="tsd-kind-method">HttpRangeOptions#fetch</a> to pass the signal to the request.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#signal">signal</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L2109">index.d.ts:2109</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L2148">index.d.ts:2148</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="strictness"><code class="tsd-tag">Optional</code><span>strictness</span><a href="#strictness" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">strictness</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">&quot;balanced&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;strict&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;tolerant&quot;</span></div>
@@ -349,7 +356,7 @@ bytes as well, which costs one extra read per entry whenever the local file head
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="ZipReaderOptions.html">ZipReaderOptions</a>.<a href="ZipReaderOptions.html#strictness">strictness</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L1945">index.d.ts:1945</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L1974">index.d.ts:1974</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="usecompressionstream"><code class="tsd-tag">Optional</code><span>use<wbr/>Compression<wbr/>Stream</span><a href="#usecompressionstream" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">useCompressionStream</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -364,7 +371,7 @@ bytes as well, which costs one extra read per entry whenever the local file head
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="WorkerConfiguration.html">WorkerConfiguration</a>.<a href="WorkerConfiguration.html#usecompressionstream">useCompressionStream</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L657">index.d.ts:657</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L657">index.d.ts:657</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="usewebworkers"><code class="tsd-tag">Optional</code><span>use<wbr/>Web<wbr/>Workers</span><a href="#usewebworkers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">useWebWorkers</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -378,7 +385,7 @@ bytes as well, which costs one extra read per entry whenever the local file head
 </div></div><aside class="tsd-sources">
 <p>Inherited from <a href="WorkerConfiguration.html">WorkerConfiguration</a>.<a href="WorkerConfiguration.html#usewebworkers">useWebWorkers</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L649">index.d.ts:649</a></li></ul></aside></section></section></details>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L649">index.d.ts:649</a></li></ul></aside></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -400,7 +407,7 @@ bytes as well, which costs one extra read per entry whenever the local file head
 <aside class="tsd-sources">
 <p>Inherited from <a href="EntryDataOnprogressOptions.html">EntryDataOnprogressOptions</a>.<a href="EntryDataOnprogressOptions.html#onend">onend</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L4083">index.d.ts:4083</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L4132">index.d.ts:4132</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="onprogress"><code class="tsd-tag">Optional</code><span>onprogress</span><a href="#onprogress" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -422,7 +429,7 @@ bytes as well, which costs one extra read per entry whenever the local file head
 <aside class="tsd-sources">
 <p>Inherited from <a href="EntryDataOnprogressOptions.html">EntryDataOnprogressOptions</a>.<a href="EntryDataOnprogressOptions.html#onprogress">onprogress</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L4076">index.d.ts:4076</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L4125">index.d.ts:4125</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="onstart"><code class="tsd-tag">Optional</code><span>onstart</span><a href="#onstart" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -441,7 +448,7 @@ bytes as well, which costs one extra read per entry whenever the local file head
 <aside class="tsd-sources">
 <p>Inherited from <a href="EntryDataOnprogressOptions.html">EntryDataOnprogressOptions</a>.<a href="EntryDataOnprogressOptions.html#onstart">onstart</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L4068">index.d.ts:4068</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L4117">index.d.ts:4117</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

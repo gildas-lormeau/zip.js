@@ -18,6 +18,8 @@
 <h4 class="tsd-anchor-link" id="remarks">Remarks<a href="#remarks" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>The input is entirely read into a <code>Blob</code> before the first entry is emitted, because a zip file stores its
 central directory at the end. This class is a convenience wrapper around <a href="ZipReader.html" class="tsd-kind-class">ZipReader</a> for stream
 sources, it does not extract entries while the data is still arriving.</p>
+<p>As with <a href="ZipReader.html#getentriesgenerator" class="tsd-kind-method">ZipReader#getEntriesGenerator</a>, some checks are made after the last entry has been returned: a zip
+file is accepted only once the stream has ended without an error.</p>
 </div>
 <div class="tsd-tag-example">
 <h4 class="tsd-anchor-link" id="example">Example<a href="#example" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>This example will take a zip file, decompress it and then save its files and directories to disk.</p>
@@ -30,7 +32,7 @@ sources, it does not extract entries while the data is still arriving.</p>
 <ul class="tsd-type-parameter-list">
 <li><span id="t"><span class="tsd-kind-type-parameter">T</span></span></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L1439">index.d.ts:1439</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L1443">index.d.ts:1443</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -43,6 +45,7 @@ sources, it does not extract entries while the data is still arriving.</p>
 <section class="tsd-index-section">
 <h3 class="tsd-index-heading tsd-anchor-link" id="properties">Properties<a href="#properties" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-index-list"><a href="#readable" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>readable</span></a>
+<a href="#warnings" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>warnings</span></a>
 <a href="#writable" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>writable</span></a>
 </div></section></div></details></section></section>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Constructors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -68,7 +71,7 @@ sources, it does not extract entries while the data is still arriving.</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">ZipReaderStream</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#t">T</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L1445">index.d.ts:1445</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L1449">index.d.ts:1449</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="properties-1">Properties<a href="#properties-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -83,18 +86,39 @@ sources, it does not extract entries while the data is still arriving.</p>
 <a href="../interfaces/EntryMetaData.html#warnings" class="tsd-kind-property">EntryMetaData#warnings</a> and <a href="../interfaces/EntryMetaData.html#localdirectory" class="tsd-kind-property">EntryMetaData#localDirectory</a>, are shared with the
 chunk, so they are readable on it once its <code>readable</code> property has been consumed.</p>
 <p>An entry is decompressed on demand, when its <code>readable</code> property starts being read, so a chunk
-whose data is never read costs nothing and skipping entries is free. Cancelling this stream
-releases the entry being read, cancels the source and closes the underlying <a href="ZipReader.html" class="tsd-kind-class">ZipReader</a>.</p>
+whose data is never read costs nothing and skipping entries is free. Cancelling this stream, e.g. by
+leaving a <code>for await</code> loop, releases the entry being read, cancels the source and closes the underlying
+<a href="ZipReader.html" class="tsd-kind-class">ZipReader</a>. The <code>readable</code> property of the entry being read then fails with the reason of the
+cancellation, or with an <code>AbortError</code> when there is none: read the entry to its end before leaving the loop.</p>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L1458">index.d.ts:1458</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L1464">index.d.ts:1464</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="warnings"><code class="tsd-tag">Readonly</code><span>warnings</span><a href="#warnings" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-property">warnings</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/ArchiveWarning.html" class="tsd-signature-type tsd-kind-interface">ArchiveWarning</a><span class="tsd-signature-symbol">[]</span></div>
+<div class="tsd-comment tsd-typography"><p>The non-fatal diagnostics on the zip file, i.e. the value of <a href="ZipReader.html#warnings" class="tsd-kind-property">ZipReader#warnings</a> for the underlying
+<a href="ZipReader.html" class="tsd-kind-class">ZipReader</a>.</p>
+</div>
+<div class="tsd-comment tsd-typography">
+<div class="tsd-tag-remarks">
+<h4 class="tsd-anchor-link" id="remarks-2">Remarks<a href="#remarks-2" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><p>The array is empty until the first entry is read and is complete once <a href="#readable" class="tsd-kind-property">ZipReaderStream#readable</a>
+has ended, or has failed. The warnings on the data of an entry are deposited on the entry itself, see
+<a href="../interfaces/EntryMetaData.html#warnings" class="tsd-kind-property">EntryMetaData#warnings</a>.</p>
+</div>
+<div class="tsd-tag-example">
+<h4 class="tsd-anchor-link" id="example-1">Example<a href="#example-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><pre><code><span class="hl-5">const</span><span class="hl-1"> </span><span class="hl-6">zipReaderStream</span><span class="hl-1"> = </span><span class="hl-5">new</span><span class="hl-1"> </span><span class="hl-7">ZipReaderStream</span><span class="hl-1">();</span><br/><span class="hl-0">for</span><span class="hl-1"> </span><span class="hl-0">await</span><span class="hl-1"> (</span><span class="hl-5">const</span><span class="hl-1"> </span><span class="hl-6">entry</span><span class="hl-1"> </span><span class="hl-5">of</span><span class="hl-1"> </span><span class="hl-2">response</span><span class="hl-1">.</span><span class="hl-2">body</span><span class="hl-1">.</span><span class="hl-7">pipeThrough</span><span class="hl-1">(</span><span class="hl-2">zipReaderStream</span><span class="hl-1">)) {</span><br/><span class="hl-1">  </span><span class="hl-4">// read the entry</span><br/><span class="hl-1">}</span><br/><span class="hl-2">console</span><span class="hl-1">.</span><span class="hl-7">log</span><span class="hl-1">(</span><span class="hl-2">zipReaderStream</span><span class="hl-1">.</span><span class="hl-2">warnings</span><span class="hl-1">);</span>
+</code><button>Copy</button></pre>
+
+</div></div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L1490">index.d.ts:1490</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="writable"><span>writable</span><a href="#writable" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">writable</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">WritableStream</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#t">T</a><span class="tsd-signature-symbol">&gt;</span></div>
 <div class="tsd-comment tsd-typography"><p>The writable stream.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/f52d130948c04a982cf9bef3fde352ad35209b89/index.d.ts#L1465">index.d.ts:1465</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/gildas-lormeau/zip.js/blob/e0265685d7b8dc8f589eb928a5aa061a02b961f0/index.d.ts#L1471">index.d.ts:1471</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -113,7 +137,7 @@ releases the entry being read, cancels the source and closes the underlying <a h
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Constructors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Constructors</summary>
 <div><a href="#constructor"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Constructor"><use href="../assets/icons.svg#icon-512"></use></svg><span>constructor</span></a></div></details>
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Properties</summary>
-<div><a href="#readable"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>readable</span></a><a href="#writable"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>writable</span></a></div></details></div></details></div>
+<div><a href="#readable"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>readable</span></a><a href="#warnings"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>warnings</span></a><a href="#writable"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>writable</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="../modules.html">@zip.js/zip.js</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
