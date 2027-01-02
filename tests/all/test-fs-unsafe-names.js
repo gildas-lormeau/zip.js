@@ -5,6 +5,7 @@ import * as zip from "../zip-lib.js";
 const PARENT_NAMES = ["..", "../file.txt", "folder/../file.txt", "folder/sub/..", "..\\file.txt", "folder\\..\\file.txt", "folder/..\\file.txt"];
 const ABSOLUTE_NAMES = ["C:file.txt", "c:", "Z:/file.txt", "./C:file.txt", "\\file.txt", "\\\\server\\share"];
 const NESTED_NAMES = ["folder/C:file.txt", "folder/\\file.txt", "folder/A:B test.txt"];
+const NAMELESS_NAMES = ["", ".", "./", "./.", "/", "///"];
 const SAFE_NAMES = ["a..b.txt", "..hidden", "trailing..", "...", "folder/.../file.txt", "file:name.txt", "1:file.txt", "folder\\file.txt", "folder/sub\\file.txt"];
 
 export { test };
@@ -13,6 +14,7 @@ async function test() {
 	zip.configure({ useWebWorkers: false });
 	try {
 		addRejectsUnsafeNames();
+		addAndRenameRejectNamelessNames();
 		renameRejectsUnsafeNames();
 		moveRejectsAbsoluteNamesAtTheRoot();
 		safeNamesStayAccepted();
@@ -40,6 +42,20 @@ function addRejectsUnsafeNames() {
 		throw new Error("a rejected name created entries");
 	}
 	ABSOLUTE_NAMES.concat(NESTED_NAMES).forEach((name, index) => folder.addDirectory("nested" + index).addText(name, "content"));
+}
+
+function addAndRenameRejectNamelessNames() {
+	const fs = new zip.ZipFS();
+	const folder = fs.addDirectory("existing");
+	const entry = folder.addText("file.txt", "content");
+	for (const name of NAMELESS_NAMES) {
+		expectUnsafe(() => fs.addText(name, "content"), name);
+		expectUnsafe(() => folder.addDirectory(name), name);
+		expectUnsafe(() => entry.rename(name), name);
+	}
+	if (entry.name != "file.txt" || folder.children.length != 1 || fs.children.length != 1) {
+		throw new Error("a rejected nameless entry changed the tree");
+	}
 }
 
 function renameRejectsUnsafeNames() {
